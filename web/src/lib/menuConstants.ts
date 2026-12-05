@@ -1,0 +1,16 @@
+export const CATEGORIES = [
+  'Soups',
+  'Starters',
+  'Mains',
+  'Desserts',
+  'Coffee',
+  'Cold Brew',
+  'Matcha - Hot',
+  'Matcha - Cold',
+  'Tea',
+  'Hot Chocolate',
+  'Iced Tea',
+  'Refreshers',
+] as const;
+
+export type Category = (typeof CATEGORIES)[number];

@@ -1,0 +1,62 @@
+'use client';
+import type { MenuItem } from '@/lib/types';
+
+const TAG_DOT: Record<string, string> = {
+  veg:    'bg-green-500',
+  nonveg: 'bg-red-500',
+  vegan:  'bg-yellow-400',
+};
+
+interface Props {
+  item: MenuItem;
+  qtyInCart: number;
+  onAdd: (item: MenuItem) => void;
+}
+
+export function MenuItemCard({ item, qtyInCart, onAdd }: Props) {
+  const unavailable = !item.isAvailable;
+
+  return (
+    <button
+      type="button"
+      onClick={() => !unavailable && onAdd(item)}
+      disabled={unavailable}
+      className={[
+        'relative flex flex-col rounded-xl border bg-white p-3 text-left shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-400',
+        unavailable
+          ? 'border-gray-100 opacity-50 cursor-not-allowed'
+          : 'border-gray-200 hover:border-blue-300 hover:shadow-md active:scale-95 cursor-pointer',
+      ].join(' ')}
+    >
+      {/* Food type dot */}
+      <span
+        className={`absolute left-3 top-3 h-2.5 w-2.5 rounded-full ${TAG_DOT[item.tag ?? 'veg']}`}
+        title={item.tag}
+      />
+
+      {/* Quantity badge (cart) */}
+      {qtyInCart > 0 && !unavailable && (
+        <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white leading-none">
+          {qtyInCart}
+        </span>
+      )}
+
+      {/* Unavailable badge */}
+      {unavailable && (
+        <span className="absolute right-2 top-2 rounded bg-gray-200 px-1.5 py-0.5 text-xs font-semibold text-gray-500 leading-none">
+          Off
+        </span>
+      )}
+
+      {/* Name */}
+      <p className="mt-3 pr-6 text-sm font-semibold text-gray-900 leading-tight line-clamp-2">
+        {item.name}
+      </p>
+
+      {/* Price */}
+      <p className={`mt-auto pt-2 text-sm font-bold ${unavailable ? 'text-gray-400' : 'text-blue-700'}`}>
+        ₹{parseFloat(item.price).toFixed(2)}
+      </p>
+    </button>
+  );
+}
