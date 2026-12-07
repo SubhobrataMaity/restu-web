@@ -41,7 +41,7 @@ function blankRow(): PurchaseRow {
 function rowError(r: PurchaseRow, idx: number): string | null {
   if (!r.itemId)                                    return `Row ${idx + 1}: select an item`;
   if (!r.quantity || parseFloat(r.quantity) <= 0)   return `Row ${idx + 1}: enter a valid quantity`;
-  if (!r.purchasePricePerUnit || parseFloat(r.purchasePricePerUnit) <= 0)
+  if (r.purchasePricePerUnit && parseFloat(r.purchasePricePerUnit) <= 0)
     return `Row ${idx + 1}: enter a valid price`;
   if (!r.purchaseDate)                              return `Row ${idx + 1}: select a purchase date`;
   return null;
@@ -82,7 +82,9 @@ export function BulkPurchaseModal({ restaurantId, items, open, onClose }: Props)
         await post(rPath(restaurantId, '/inventory/purchase'), {
           itemId:               r.itemId,
           quantity:             parseFloat(r.quantity),
-          purchasePricePerUnit: parseFloat(r.purchasePricePerUnit),
+          ...(r.purchasePricePerUnit
+            ? { purchasePricePerUnit: parseFloat(r.purchasePricePerUnit) }
+            : {}),
           supplierName:         r.supplierName || undefined,
           purchaseDate:         new Date(`${r.purchaseDate}T00:00:00.000Z`).toISOString(),
           idempotencyKey:       generateUUID(),
@@ -156,11 +158,11 @@ export function BulkPurchaseModal({ restaurantId, items, open, onClose }: Props)
                   placeholder="0.0000" required
                 />
                 <Input
-                  label="Cost / Unit"
+                  label="Cost / Unit (optional)"
                   type="number" min="0.01" step="0.01"
                   value={row.purchasePricePerUnit}
                   onChange={(e) => update(row._id, 'purchasePricePerUnit', e.target.value)}
-                  placeholder="0.00" required
+                  placeholder="0.00"
                 />
               </div>
 

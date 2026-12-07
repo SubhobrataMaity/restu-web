@@ -123,7 +123,7 @@ export function usePurchaseInventory(restaurantId: string) {
     mutationFn: (payload: {
       itemId:               string;
       quantity:             number;
-      purchasePricePerUnit: number;
+      purchasePricePerUnit?: number;
       supplierName?:        string;
       idempotencyKey:       string;
     }) => post(rPath(restaurantId, '/inventory/purchase'), payload),

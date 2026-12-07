@@ -25,14 +25,23 @@ export function PurchaseModal({ restaurantId, items, open, onClose }: Props) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const quantity = parseFloat(qty);
-    const purchasePricePerUnit = parseFloat(price);
+    const purchasePricePerUnit = price ? parseFloat(price) : undefined;
 
     if (!itemId) { toast.error('Select an item'); return; }
     if (isNaN(quantity) || quantity <= 0) { toast.error('Invalid quantity'); return; }
-    if (isNaN(purchasePricePerUnit) || purchasePricePerUnit <= 0) { toast.error('Invalid price'); return; }
+    if (purchasePricePerUnit !== undefined && (isNaN(purchasePricePerUnit) || purchasePricePerUnit <= 0)) {
+      toast.error('Invalid price');
+      return;
+    }
 
     try {
-      await purchase.mutateAsync({ itemId, quantity, purchasePricePerUnit, supplierName: supplier || undefined, idempotencyKey: generateUUID() });
+      await purchase.mutateAsync({
+        itemId,
+        quantity,
+        ...(purchasePricePerUnit !== undefined ? { purchasePricePerUnit } : {}),
+        supplierName: supplier || undefined,
+        idempotencyKey: generateUUID(),
+      });
       toast.success('Purchase recorded');
       setItemId(''); setQty(''); setPrice(''); setSupplier('');
       onClose();
@@ -62,13 +71,12 @@ export function PurchaseModal({ restaurantId, items, open, onClose }: Props) {
             placeholder="0.0000"
           />
           <Input
-            label="Price per Unit"
+            label="Price per Unit (optional)"
             type="number"
             min="0.01"
             step="0.01"
             value={price}
             onChange={(e) => setPrice(e.target.value)}
-            required
             placeholder="0.00"
           />
         </div>

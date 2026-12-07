@@ -32,7 +32,7 @@ const positiveQuantity = z
 export const purchaseInventorySchema = z.object({
   itemId: z.string().uuid(),
   quantity: positiveQuantity,
-  purchasePricePerUnit: z.number().positive(),
+  purchasePricePerUnit: z.number().positive().optional(),
   supplierName: z.string().max(100).optional(),
   purchaseDate: z.string().datetime({ offset: true }).optional(),
   idempotencyKey: z.string().max(128).optional(),

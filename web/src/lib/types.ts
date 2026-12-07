@@ -207,7 +207,7 @@ export interface RawBatch {
   itemId: string;
   quantityPurchased: string;
   quantityRemaining: string;
-  purchasePricePerUnit: string;
+  purchasePricePerUnit: string | null;
   totalCost: string;
   supplierName?: string;
   purchaseDate: string;

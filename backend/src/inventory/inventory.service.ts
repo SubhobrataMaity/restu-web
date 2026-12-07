@@ -197,8 +197,12 @@ export const inventoryService = {
 
     const operationId  = crypto.randomUUID();
     const quantity     = toDecimal(input.quantity);
-    const pricePerUnit = toDecimal(input.purchasePricePerUnit);
-    const totalCost    = quantity.mul(pricePerUnit).toDecimalPlaces(2);
+    const pricePerUnit = input.purchasePricePerUnit === undefined
+      ? null
+      : toDecimal(input.purchasePricePerUnit);
+    const totalCost    = pricePerUnit
+      ? quantity.mul(pricePerUnit).toDecimalPlaces(2)
+      : new Decimal(0);
     const purchaseDate = input.purchaseDate ? new Date(input.purchaseDate) : new Date();
 
     try {
@@ -216,7 +220,7 @@ export const inventoryService = {
             const batch = await tx.inventoryBatch.create({
               data: {
                 restaurantId,
-                itemId:               input.itemId,
+                item:                 { connect: { id: input.itemId } },
                 quantityPurchased:    quantity,
                 quantityRemaining:    quantity,   // fully available on purchase
                 purchasePricePerUnit: pricePerUnit,
@@ -241,32 +245,34 @@ export const inventoryService = {
                 unit:                 item.unit,
                 quantityPurchased:    quantity.toNumber(),
                 quantityRemaining:    quantity.toNumber(),
-                purchasePricePerUnit: pricePerUnit.toNumber(),
+                purchasePricePerUnit: pricePerUnit?.toNumber() ?? null,
                 totalCost:            totalCost.toNumber(),
                 supplierName:         input.supplierName ?? null,
                 purchaseDate:         purchaseDate.toISOString(),
               },
             });
 
-            await writeLedger(tx, {
-              restaurantId,
-              type:          'INVENTORY_PURCHASE',
-              direction:     'OUT',
-              amount:        totalCost,
-              description:   `Purchase: ${item.name}${input.supplierName ? ` from ${input.supplierName}` : ''}`,
-              referenceId:   batch.id,
-              referenceType: 'raw_inventory_batch',
-              performedBy,
-              metadata: {
-                itemId:               item.id,
-                itemName:             item.name,
-                unit:                 item.unit,
-                quantity:             quantity.toNumber(),
-                purchasePricePerUnit: pricePerUnit.toNumber(),
-                supplierName:         input.supplierName ?? null,
-                purchaseDate:         purchaseDate.toISOString(),
-              },
-            });
+            if (pricePerUnit) {
+              await writeLedger(tx, {
+                restaurantId,
+                type:          'INVENTORY_PURCHASE',
+                direction:     'OUT',
+                amount:        totalCost,
+                description:   `Purchase: ${item.name}${input.supplierName ? ` from ${input.supplierName}` : ''}`,
+                referenceId:   batch.id,
+                referenceType: 'raw_inventory_batch',
+                performedBy,
+                metadata: {
+                  itemId:               item.id,
+                  itemName:             item.name,
+                  unit:                 item.unit,
+                  quantity:             quantity.toNumber(),
+                  purchasePricePerUnit: pricePerUnit.toNumber(),
+                  supplierName:         input.supplierName ?? null,
+                  purchaseDate:         purchaseDate.toISOString(),
+                },
+              });
+            }
 
             return { batch };
           },

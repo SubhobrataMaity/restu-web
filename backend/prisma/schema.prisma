@@ -390,7 +390,7 @@ model InventoryBatch {
   itemId               String   @map("item_id")
   quantityPurchased    Decimal  @db.Decimal(12, 4) @map("quantity_purchased")
   quantityRemaining    Decimal  @default(0) @db.Decimal(12, 4) @map("quantity_remaining")
-  purchasePricePerUnit Decimal  @db.Decimal(10, 4) @map("purchase_price_per_unit")
+  purchasePricePerUnit Decimal? @db.Decimal(10, 4) @map("purchase_price_per_unit")
   totalCost            Decimal  @db.Decimal(12, 2) @map("total_cost")
   supplierName         String?  @map("supplier_name")
   purchaseDate         DateTime @map("purchase_date")

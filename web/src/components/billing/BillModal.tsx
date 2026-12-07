@@ -132,7 +132,8 @@ export function BillModal({ order, restaurantId, open, onClose }: Props) {
     `);
     win.document.close();
     win.focus();
-    setTimeout(() => { win.print(); win.close(); }, 500);
+    win.addEventListener('afterprint', () => win.close(), { once: true });
+    setTimeout(() => { if (!win.closed) win.print(); }, 500);
   };
 
   const handleMarkPaid = async () => {
@@ -245,9 +246,11 @@ export function BillModal({ order, restaurantId, open, onClose }: Props) {
                 Mark Paid
               </Button>
             )}
-            <Button variant="secondary" size="sm" onClick={handlePrint} disabled={!receiptDetailsComplete}>
-              🖨 Print
-            </Button>
+            {perms.canGenerateBill && (
+              <Button variant="secondary" size="sm" onClick={handlePrint} disabled={!receiptDetailsComplete}>
+                🖨 Print
+              </Button>
+            )}
             <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
           </div>
         </div>
