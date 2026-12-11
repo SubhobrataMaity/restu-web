@@ -54,6 +54,12 @@ export async function orderRoutes(fastify: FastifyInstance) {
     ordersController.updatePaymentStatus,
   );
 
+  fastify.post(
+    '/restaurants/:restaurantId/orders/:orderId/bill',
+    { ...STRICT_WRITE, preHandler: [authenticate, managerGuard] },
+    ordersController.generateBill,
+  );
+
   // Add items to existing order — strict (inventory mutation)
   fastify.post(
     '/restaurants/:restaurantId/orders/:orderId/items',

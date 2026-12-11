@@ -43,7 +43,7 @@ const CAT_BADGE: Record<string, string> = {
 // â”€â”€ Primitives â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function TrendBadge({ value, invert = false }: { value: number | null; invert?: boolean }) {
-  if (value === null) return <span className="text-slate-400 text-xs">â€”</span>;
+  if (value === null) return <span className="text-slate-400 text-xs">-</span>;
   const isGood = invert ? value <= 0 : value >= 0;
   return (
     <span className={`inline-flex items-center gap-0.5 text-xs font-semibold tabular-nums ${
@@ -281,7 +281,7 @@ const ExecSummarySection = memo(function ExecSummarySection({
         ].map(c => (
           <div key={c.label} className="rounded-xl bg-slate-50 border border-slate-200/60 px-4 py-3">
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{c.label}</p>
-            <p className={`mt-1 font-semibold text-sm ${c.color}`}>{c.value || 'â€”'}</p>
+            <p className={`mt-1 font-semibold text-sm ${c.color}`}>{c.value || 'Not available'}</p>
           </div>
         ))}
       </div>
@@ -379,7 +379,7 @@ const RevenueSection = memo(function RevenueSection({
                     }}/>
                   {isActive && (
                     <div className="absolute bottom-full mb-1.5 left-1/2 -translate-x-1/2 hidden group-hover:block bg-slate-900 text-white text-xs rounded-lg px-2 py-1 whitespace-nowrap z-20 shadow-lg">
-                      {h}:00 â€” {cur(val)}
+                      {h}:00 - {cur(val)}
                     </div>
                   )}
                 </div>
@@ -502,7 +502,7 @@ const InventorySection = memo(function InventorySection({
               <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/>
               <line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
             </svg>
-            <p className="text-xs font-bold text-rose-700 uppercase tracking-wider">Low Stock â€” {s.lowStockItems.length} Items</p>
+            <p className="text-xs font-bold text-rose-700 uppercase tracking-wider">Low Stock - {s.lowStockItems.length} Items</p>
           </div>
           <div className="space-y-1.5">
             {s.lowStockItems.map(i => (
@@ -582,7 +582,7 @@ const SupplierSection = memo(function SupplierSection({
         ].map(c => (
           <div key={c.label} className="rounded-xl bg-slate-50 border border-slate-200/60 px-4 py-3">
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">{c.label}</p>
-            <p className={`mt-1 font-bold text-sm ${c.color}`}>{c.value || 'â€”'}</p>
+            <p className={`mt-1 font-bold text-sm ${c.color}`}>{c.value || 'Not available'}</p>
           </div>
         ))}
       </div>
@@ -596,7 +596,7 @@ const SupplierSection = memo(function SupplierSection({
                 <span className={`font-bold tabular-nums ${sup.yieldPct < 70 ? 'text-rose-600' : 'text-emerald-600'}`}>
                   {fmt2(sup.yieldPct)}% yield
                 </span>
-                <span className="text-slate-400">Â·</span>
+                <span className="text-slate-400">|</span>
                 <span className="text-slate-600 tabular-nums">{sup.batchCount} batches</span>
               </div>
             </div>
@@ -637,7 +637,7 @@ const KitchenSection = memo(function KitchenSection({
             {s.byStaff.map((k, rank) => (
               <div key={k.staffId} className="flex items-center gap-3 rounded-xl bg-slate-50 border border-slate-200/60 px-4 py-2.5 hover:shadow-sm transition-shadow">
                 <span className="w-5 text-xs font-bold text-slate-400 shrink-0">#{rank + 1}</span>
-                <span className="font-mono text-xs text-slate-500 shrink-0">{k.staffId.slice(0, 8)}â€¦</span>
+                <span className="font-mono text-xs text-slate-500 shrink-0">ID {k.staffId.slice(0, 8)}</span>
                 <div className="flex-1 min-w-0">
                   <GradientBar value={k.runCount} max={maxRuns} from="#8b5cf6" to="#c4b5fd"/>
                 </div>
@@ -708,7 +708,7 @@ const StaffSection = memo(function StaffSection({
                 <span className={`w-5 text-xs font-black shrink-0 ${
                   rank === 0 ? 'text-amber-500' : rank === 1 ? 'text-slate-400' : rank === 2 ? 'text-orange-400' : 'text-slate-300'
                 }`}>#{rank + 1}</span>
-                <span className="font-mono text-xs text-slate-500 shrink-0">{w.staffId.slice(0, 8)}â€¦</span>
+                <span className="text-xs text-slate-600 shrink-0">{w.staffName}</span>
                 <div className="flex-1 min-w-0">
                   <GradientBar value={w.revenue} max={maxRevStaff} from="#10b981" to="#6ee7b7"/>
                 </div>
@@ -783,7 +783,7 @@ const FinancialSection = memo(function FinancialSection({
                   <tr key={`${r.type}-${r.direction}`} className={`border-b border-slate-100 last:border-0 hover:bg-slate-50/80 ${idx % 2 ? 'bg-slate-50/30' : ''}`}>
                     <td className="px-3 py-2.5 text-slate-600 capitalize">{r.type.replace(/_/g, ' ').toLowerCase()}</td>
                     <td className={`px-3 py-2.5 text-right font-bold ${r.direction === 'IN' ? 'text-emerald-600' : 'text-rose-500'}`}>
-                      {r.direction === 'IN' ? 'â†‘ IN' : 'â†“ OUT'}
+                      {r.direction === 'IN' ? 'IN' : 'OUT'}
                     </td>
                     <td className="px-3 py-2.5 text-right text-slate-500 tabular-nums">{r.count}</td>
                     <td className="px-3 py-2.5 text-right font-semibold text-slate-800 tabular-nums">{cur(r.total)}</td>
@@ -809,8 +809,8 @@ const FinancialSection = memo(function FinancialSection({
                 </div>
                 <div className="absolute bottom-full mb-2 left-1/2 -translate-x-1/2 hidden group-hover:block bg-slate-900 text-white text-xs rounded-lg px-2.5 py-1.5 whitespace-nowrap z-20 shadow-lg">
                   <p className="font-semibold">{d.date}</p>
-                  <p className="text-emerald-400">â†‘ {cur(d.inflow)}</p>
-                  <p className="text-rose-400">â†“ {cur(d.outflow)}</p>
+                  <p className="text-emerald-400">In: {cur(d.inflow)}</p>
+                  <p className="text-rose-400">Out: {cur(d.outflow)}</p>
                 </div>
               </div>
             ))}
@@ -845,7 +845,7 @@ const ClosingSection = memo(function ClosingSection({
         <StatCard label="Inventory Loss"     value={`${fmt2(s.totalInventoryLoss)} units`}/>
         <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-4">
           <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Most Problematic Item</p>
-          <p className="mt-1.5 font-bold text-orange-500 text-sm">{s.mostProblematicItem || 'â€”'}</p>
+          <p className="mt-1.5 font-bold text-orange-500 text-sm">{s.mostProblematicItem || 'Not available'}</p>
         </div>
       </div>
 
@@ -949,7 +949,7 @@ const ForecastSection = memo(function ForecastSection({
   const trendUp   = s.trendDirection === 'up';
   const trendDown = s.trendDirection === 'down';
   const trendColor = trendUp ? 'text-emerald-600' : trendDown ? 'text-rose-600' : 'text-slate-600';
-  const trendIcon  = trendUp ? 'â†‘' : trendDown ? 'â†“' : 'â†’';
+  const trendLabel = trendUp ? 'Increase' : trendDown ? 'Decrease' : 'No change';
   const maxProj    = Math.max(...s.projectedDays.map(d => d.value), 1);
   return (
     <div className="space-y-4">
@@ -957,7 +957,7 @@ const ForecastSection = memo(function ForecastSection({
         <StatCard label="Next Week Est."  value={cur(s.nextWeekEstimate)}/>
         <StatCard label="Next Month Est." value={cur(s.nextMonthEstimate)}/>
         <StatCard label="Trend"
-          value={`${trendIcon} ${fmt2(Math.abs(s.trendPct))}%`}
+          value={`${trendLabel} ${fmt2(Math.abs(s.trendPct))}%`}
           valueColor={trendColor}/>
         <StatCard label="Confidence"
           value={s.confidenceLevel.charAt(0).toUpperCase() + s.confidenceLevel.slice(1)}/>
@@ -1055,7 +1055,7 @@ const AISection = memo(function AISection({
               </div>
               <span className="text-xs font-semibold text-indigo-200 uppercase tracking-wider">AI Executive Assessment</span>
             </div>
-            <span className="text-xs text-indigo-400 tabular-nums">{s.model} Â· {s.rawResponseMs}ms</span>
+            <span className="text-xs text-indigo-400 tabular-nums">{s.model} | {s.rawResponseMs} ms</span>
           </div>
           <p className="text-white font-medium leading-relaxed">{s.executiveSentence}</p>
         </div>
@@ -1297,7 +1297,7 @@ export default function ReportsPage() {
                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
                   </svg>
-                  Generatingâ€¦
+                  Generating...
                 </>
               ) : (
                 <>
@@ -1329,8 +1329,8 @@ export default function ReportsPage() {
                   <path d="M4 12a8 8 0 018-8" stroke="currentColor" strokeWidth="3" strokeLinecap="round"/>
                 </svg>
               </div>
-              <p className="text-sm font-semibold text-slate-700">Running analytics engineâ€¦</p>
-              <p className="text-xs text-slate-400 mt-1">40+ database queries {aiEnabled && '+ AI analysis'} Â· 15â€“45 seconds</p>
+              <p className="text-sm font-semibold text-slate-700">Running analytics engine...</p>
+              <p className="text-xs text-slate-400 mt-1">40+ database queries {aiEnabled && '+ AI analysis'} | 15 to 45 seconds</p>
             </div>
             <Skeleton/>
           </div>
@@ -1358,7 +1358,7 @@ export default function ReportsPage() {
                   <span className="font-bold text-white">{report.meta.restaurantName}</span>
                 </div>
                 <span className="text-slate-600">|</span>
-                <span className="text-slate-300 tabular-nums">{report.meta.from} â†’ {report.meta.to}</span>
+                <span className="text-slate-300 tabular-nums">Period: {report.meta.from} to {report.meta.to}</span>
                 <span className="bg-slate-800 text-slate-400 rounded px-1.5 py-0.5">{report.meta.periodDays}d period</span>
                 <span className="text-slate-600 font-mono text-xs">#{report.meta.reportId.slice(0, 8)}</span>
                 <div className="flex gap-2 ml-auto items-center">
@@ -1372,7 +1372,7 @@ export default function ReportsPage() {
                   )}
                   <div className="h-3 w-px bg-slate-700"/>
                   <button onClick={expandAll}   className="text-slate-400 hover:text-white text-xs transition-colors">Expand all</button>
-                  <span className="text-slate-700">Â·</span>
+                  <span className="text-slate-700">|</span>
                   <button onClick={collapseAll} className="text-slate-400 hover:text-white text-xs transition-colors">Collapse all</button>
                 </div>
               </div>
@@ -1424,7 +1424,7 @@ export default function ReportsPage() {
                     ? 'bg-emerald-100 text-emerald-700'
                     : 'bg-rose-100 text-rose-700'
                 }`}>
-                  {report.sections.financialHealthAnalytics.netCashPosition >= 0 ? 'â†‘' : 'â†“'} Net {cur(Math.abs(report.sections.financialHealthAnalytics.netCashPosition))}
+                  {report.sections.financialHealthAnalytics.netCashPosition >= 0 ? 'Net inflow' : 'Net outflow'} {cur(Math.abs(report.sections.financialHealthAnalytics.netCashPosition))}
                 </span>
               }>
               <FinancialSection s={report.sections.financialHealthAnalytics}/>

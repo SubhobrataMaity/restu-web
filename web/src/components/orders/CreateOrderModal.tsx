@@ -23,7 +23,7 @@ interface LineItem {
 }
 
 export function CreateOrderModal({ restaurantId, open, onClose }: Props) {
-  const { data: menuItems = [] } = useMenuItems(restaurantId);
+  const { data: menuItems = [] } = useMenuItems(restaurantId, open ? 15_000 : undefined);
   const available = menuItems.filter((m) => m.isAvailable);
 
   const [tableNumber, setTableNumber] = useState('');
@@ -63,6 +63,17 @@ export function CreateOrderModal({ restaurantId, open, onClose }: Props) {
     const dupes = idMap.filter((id, i) => idMap.indexOf(id) !== i);
     if (dupes.length > 0) {
       toast.error('Duplicate items — combine quantities instead');
+      return;
+    }
+    const overStockLine = validLines.find((line) => {
+      const item = getMenuItem(line.menuItemId);
+      return item?.availableServings != null && line.quantity > item.availableServings;
+    });
+    if (overStockLine) {
+      const item = getMenuItem(overStockLine.menuItemId)!;
+      toast.error(item.availableServings === 0
+        ? `${item.name} is out of stock`
+        : `Only ${item.availableServings} serving${item.availableServings === 1 ? '' : 's'} of ${item.name} available`);
       return;
     }
 
@@ -127,15 +138,16 @@ export function CreateOrderModal({ restaurantId, open, onClose }: Props) {
                 >
                   <option value="">Select item…</option>
                   {available.map((m) => (
-                    <option key={m.id} value={m.id}>
+                    <option key={m.id} value={m.id} disabled={m.availableServings === 0}>
                       {m.name} — {m.category ? `${m.category} · ` : ''}₹{parseFloat(m.price).toFixed(2)}
+                      {m.availableServings === 0 ? ' · Out of stock' : ''}
                     </option>
                   ))}
                 </Select>
                 <Input
                   type="number"
                   min={1}
-                  max={50}
+                  max={Math.min(50, getMenuItem(line.menuItemId)?.availableServings ?? 50)}
                   value={line.quantity}
                   onChange={(e) => updateLine(idx, 'quantity', parseInt(e.target.value) || 1)}
                   className="w-20"

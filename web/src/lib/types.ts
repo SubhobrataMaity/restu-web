@@ -23,7 +23,7 @@ export const BATCH_TRANSITIONS: Record<BatchStatus, BatchStatus[]> = {
 
 export type PaymentStatus = 'unpaid' | 'paid' | 'refunded';
 
-export type InventoryUnit = 'kg' | 'gm' | 'litre' | 'ml' | 'pcs';
+export type InventoryUnit = 'kg' | 'gm' | 'litre' | 'ml' | 'pcs' | 'can' | 'pkt';
 
 export type FoodTag = 'veg' | 'nonveg' | 'vegan';
 
@@ -51,7 +51,8 @@ export type AuditActionType =
   | 'INVENTORY_SPOILAGE'
   // Closing events
   | 'INVENTORY_RECONCILIATION'
-  | 'CASH_RECONCILIATION';
+  | 'CASH_RECONCILIATION'
+  | 'REPORT_GENERATED';
 
 export type LedgerDirection = 'IN' | 'OUT' | 'NEUTRAL';
 
@@ -129,6 +130,7 @@ export interface MenuItem {
   tag: FoodTag;
   isAvailable: boolean;
   sortOrder: number;
+  availableServings?: number | null;
 }
 
 export interface OrderItem {
@@ -159,9 +161,13 @@ export interface Order {
   tableNumber?: string;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
+  isOwnerTable: boolean;
   subtotal: string;
   tax: string;
   total: string;
+  discountPercent: string;
+  discountAmount: string;
+  billGeneratedAt?: string | null;
   notes?: string;
   createdBy: string;
   idempotencyKey?: string;
@@ -183,6 +189,7 @@ export interface InventoryItem {
   restaurantId: string;
   name: string;
   unit: InventoryUnit;
+  requiresProcessing: boolean;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -398,6 +405,7 @@ export interface Table {
   restaurantId: string;
   name: string;
   capacity: number;
+  isOwnerTable: boolean;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;

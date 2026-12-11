@@ -62,18 +62,20 @@ const DRIFT_THRESHOLD = new Decimal('0.0001');
 
 export const inventoryService = {
   async createItem(restaurantId: string, input: CreateInventoryItemInput) {
+    const activeName = await prisma.inventoryItem.findFirst({
+      where: { restaurantId, name: input.name, isActive: true },
+      select: { id: true },
+    });
+    if (activeName) throw Errors.conflict(`Item "${input.name}" already exists`);
+
     const existing = await prisma.inventoryItem.findUnique({
-      where: { restaurantId_name: { restaurantId, name: input.name } },
+      where: { restaurantId_name_unit: { restaurantId, name: input.name, unit: input.unit } },
       select: { id: true, isActive: true, unit: true },
     });
     if (existing) {
-      if (existing.isActive) throw Errors.conflict(`Item "${input.name}" already exists`);
-      if (existing.unit !== input.unit) {
-        throw Errors.badRequest(`This item was previously removed with unit "${existing.unit}"`);
-      }
       return prisma.inventoryItem.update({
         where: { id: existing.id },
-        data: { isActive: true },
+        data: { isActive: true, requiresProcessing: input.requiresProcessing },
       });
     }
 
@@ -91,7 +93,7 @@ export const inventoryService = {
         return item;
       });
     } catch (err) {
-      if (isPrismaUniqueViolation(err, 'restaurantId_name')) {
+      if (isPrismaUniqueViolation(err, 'restaurantId_name_unit')) {
         throw Errors.conflict(`Item "${input.name}" already exists`);
       }
       throw err;
@@ -127,7 +129,7 @@ export const inventoryService = {
 
     if (input.name) {
       const duplicate = await prisma.inventoryItem.findFirst({
-        where: { restaurantId, name: input.name, id: { not: itemId } },
+        where: { restaurantId, name: input.name, isActive: true, id: { not: itemId } },
         select: { id: true },
       });
       if (duplicate) throw Errors.conflict(`Item "${input.name}" already exists`);
@@ -139,7 +141,7 @@ export const inventoryService = {
         data: input,
       });
     } catch (err) {
-      if (isPrismaUniqueViolation(err, 'restaurantId_name')) {
+      if (isPrismaUniqueViolation(err, 'restaurantId_name_unit')) {
         throw Errors.conflict(`Item "${input.name}" already exists`);
       }
       throw err;
@@ -191,11 +193,11 @@ export const inventoryService = {
   async purchase(restaurantId: string, performedBy: string, input: PurchaseInventoryInput) {
     const item = await prisma.inventoryItem.findFirst({
       where: { id: input.itemId, restaurantId, isActive: true },
-      select: { id: true, name: true, unit: true },
+      select: { id: true, name: true, unit: true, requiresProcessing: true },
     });
     if (!item) throw Errors.notFound('Inventory item not found');
 
-    const operationId  = crypto.randomUUID();
+    const operationId  = input.idempotencyKey ?? crypto.randomUUID();
     const quantity     = toDecimal(input.quantity);
     const pricePerUnit = input.purchasePricePerUnit === undefined
       ? null
@@ -215,6 +217,77 @@ export const inventoryService = {
                 where: { idempotencyKey: input.idempotencyKey },
               });
               if (existing) return { batch: existing };
+
+              const existingDirectPurchase = await tx.auditLog.findFirst({
+                where: {
+                  restaurantId,
+                  actionType: 'PURCHASE',
+                  operationId: input.idempotencyKey,
+                },
+              });
+              if (existingDirectPurchase) {
+                const inventory = await tx.netInventory.findUnique({
+                  where: { restaurantId_itemId: { restaurantId, itemId: input.itemId } },
+                });
+                if (!inventory) throw Errors.internal('Purchased inventory record not found');
+                return { inventory };
+              }
+            }
+
+            if (!item.requiresProcessing) {
+              const inventory = await tx.netInventory.upsert({
+                where: { restaurantId_itemId: { restaurantId, itemId: input.itemId } },
+                create: {
+                  restaurantId,
+                  itemId: input.itemId,
+                  quantityAvailable: quantity,
+                },
+                update: { quantityAvailable: { increment: quantity } },
+              });
+
+              await writeAudit(tx, {
+                restaurantId,
+                actionType: 'PURCHASE',
+                entityType: 'usable_inventory',
+                entityId: item.id,
+                performedBy,
+                operationId,
+                metadata: {
+                  itemId: item.id,
+                  itemName: item.name,
+                  unit: item.unit,
+                  quantityPurchased: quantity.toNumber(),
+                  quantityAvailable: inventory.quantityAvailable.toNumber(),
+                  purchasePricePerUnit: pricePerUnit?.toNumber() ?? null,
+                  totalCost: totalCost.toNumber(),
+                  supplierName: input.supplierName ?? null,
+                  purchaseDate: purchaseDate.toISOString(),
+                },
+              });
+
+              if (pricePerUnit) {
+                await writeLedger(tx, {
+                  restaurantId,
+                  type: 'INVENTORY_PURCHASE',
+                  direction: 'OUT',
+                  amount: totalCost,
+                  description: `Purchase: ${item.name}${input.supplierName ? ` from ${input.supplierName}` : ''}`,
+                  referenceId: operationId,
+                  referenceType: 'usable_inventory_purchase',
+                  performedBy,
+                  metadata: {
+                    itemId: item.id,
+                    itemName: item.name,
+                    unit: item.unit,
+                    quantity: quantity.toNumber(),
+                    purchasePricePerUnit: pricePerUnit.toNumber(),
+                    supplierName: input.supplierName ?? null,
+                    purchaseDate: purchaseDate.toISOString(),
+                  },
+                });
+              }
+
+              return { inventory };
             }
 
             const batch = await tx.inventoryBatch.create({
@@ -276,7 +349,7 @@ export const inventoryService = {
 
             return { batch };
           },
-          { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         ),
       );
     } catch (err) {

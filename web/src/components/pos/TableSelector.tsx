@@ -1,5 +1,4 @@
 'use client';
-import { useState, useMemo } from 'react';
 import { useRestaurantContext } from '@/context/RestaurantContext';
 import { useTables } from '@/hooks/useTables';
 import { useOrders } from '@/hooks/useOrders';
@@ -72,9 +71,9 @@ export function TableSelector({ confirmedTable, onSelect }: Props) {
                     : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
                 }`}
               >
-                <span className="font-bold">{t.name}</span>
+                <span className="font-bold">{t.isOwnerTable ? 'Owner' : t.name}</span>
                 <span className="text-[10px] opacity-70 leading-none mt-0.5">
-                  {isOccupied ? 'Occupied' : 'Open'}
+                  {t.isOwnerTable ? 'Free bill' : isOccupied ? 'Occupied' : 'Open'}
                 </span>
               </button>
             );

@@ -10,7 +10,7 @@ export const menuService = {
   },
 
   async list(restaurantId: string, onlyAvailable = false) {
-    return prisma.menuItem.findMany({
+    const items = await prisma.menuItem.findMany({
       where: {
         restaurantId,
         isDeleted: false,
@@ -18,6 +18,42 @@ export const menuService = {
       },
       orderBy: [{ category: 'asc' }, { sortOrder: 'asc' }, { name: 'asc' }],
     });
+    const recipes = await prisma.recipe.findMany({
+      where: { restaurantId, menuItemId: { in: items.map((item) => item.id) } },
+      select: {
+        menuItemId: true,
+        quantityRequiredPerUnit: true,
+        inventoryItem: {
+          select: {
+            isActive: true,
+            netInventory: {
+              where: { restaurantId },
+              select: { quantityAvailable: true },
+            },
+          },
+        },
+      },
+    });
+
+    const availableServingsByMenuItem = new Map<string, number>();
+    for (const recipe of recipes) {
+      const availableStock = recipe.inventoryItem.isActive
+        ? recipe.inventoryItem.netInventory[0]?.quantityAvailable
+        : undefined;
+      const servings = availableStock
+        ? availableStock.div(recipe.quantityRequiredPerUnit).floor().toNumber()
+        : 0;
+      const currentLimit = availableServingsByMenuItem.get(recipe.menuItemId);
+      availableServingsByMenuItem.set(
+        recipe.menuItemId,
+        currentLimit === undefined ? servings : Math.min(currentLimit, servings),
+      );
+    }
+
+    return items.map((item) => ({
+      ...item,
+      availableServings: availableServingsByMenuItem.get(item.id) ?? null,
+    }));
   },
 
   async getById(restaurantId: string, menuItemId: string) {

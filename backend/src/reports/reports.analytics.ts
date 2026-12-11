@@ -145,6 +145,13 @@ interface SalaryAdjRow { bonuses: unknown; deductions: unknown }
 interface ProcessDayRow { date: Date; runs: unknown; total_output: unknown; total_wastage: unknown }
 interface AvgItemsRow   { avg_items: unknown }
 interface OrderDailyRow { date: Date; cnt: unknown; revenue: unknown }
+interface WaiterRow {
+  staff_id: string;
+  staff_name: string;
+  order_count: unknown;
+  paid_order_count: unknown;
+  revenue: unknown;
+}
 
 // Ã¢â€â‚¬Ã¢â€â‚¬ Main analytics function Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
@@ -167,7 +174,7 @@ export async function buildReport(
   const prevToDate   = new Date(fromDate.getTime() - 1);
   const prevFromDate = new Date(fromDate.getTime() - periodMs);
 
-  // Ã¢â€â‚¬Ã¢â€â‚¬ Batched parallel fetch (max ~8 concurrent to stay within pool_size:15) Ã¢â€â‚¬Ã¢â€â‚¬
+  // Keep each report batch on one connection to avoid exhausting the database pool.
 
   // Batch 1: Revenue (7 queries)
   const [
@@ -178,49 +185,49 @@ export async function buildReport(
     revenueByCatRows,
     topItemRows,
     refundAgg,
-  ] = await Promise.all([
-    prisma.order.aggregate({
-      where: { restaurantId, paymentStatus: 'paid', paidAt: { gte: fromDate, lte: toDate } },
+  ] = await prisma.$transaction(async (tx) => Promise.all([
+    tx.order.aggregate({
+      where: { restaurantId, status: { not: 'cancelled' }, paymentStatus: 'paid', paidAt: { gte: fromDate, lte: toDate } },
       _sum: { total: true }, _count: { id: true }, _avg: { total: true },
     }),
-    prisma.order.aggregate({
-      where: { restaurantId, paymentStatus: 'paid', paidAt: { gte: prevFromDate, lte: prevToDate } },
+    tx.order.aggregate({
+      where: { restaurantId, status: { not: 'cancelled' }, paymentStatus: 'paid', paidAt: { gte: prevFromDate, lte: prevToDate } },
       _sum: { total: true }, _count: { id: true },
     }),
-    prisma.$queryRaw<DayRow[]>`
+    tx.$queryRaw<DayRow[]>`
       SELECT DATE(paid_at AT TIME ZONE 'UTC') AS date,
              SUM(total) AS revenue, COUNT(*) AS order_count
       FROM orders
-      WHERE restaurant_id = ${restaurantId} AND payment_status = 'paid'
+      WHERE restaurant_id = ${restaurantId} AND status <> 'cancelled' AND payment_status = 'paid'
         AND paid_at >= ${fromDate} AND paid_at <= ${toDate}
       GROUP BY DATE(paid_at AT TIME ZONE 'UTC') ORDER BY date ASC`,
-    prisma.$queryRaw<HourRow[]>`
+    tx.$queryRaw<HourRow[]>`
       SELECT EXTRACT(HOUR FROM created_at AT TIME ZONE 'UTC') AS hour,
              SUM(total) AS revenue, COUNT(*) AS order_count
       FROM orders
-      WHERE restaurant_id = ${restaurantId} AND payment_status = 'paid'
+      WHERE restaurant_id = ${restaurantId} AND status <> 'cancelled' AND payment_status = 'paid'
         AND created_at >= ${fromDate} AND created_at <= ${toDate}
       GROUP BY EXTRACT(HOUR FROM created_at AT TIME ZONE 'UTC') ORDER BY hour ASC`,
-    prisma.$queryRaw<CatRow[]>`
+    tx.$queryRaw<CatRow[]>`
       SELECT COALESCE(m.category, 'Uncategorized') AS category,
              SUM(oi.subtotal) AS revenue, COUNT(DISTINCT oi.order_id) AS order_count
       FROM order_items oi
       JOIN menu_items m ON oi.menu_item_id = m.id
       JOIN orders o ON oi.order_id = o.id
-      WHERE o.restaurant_id = ${restaurantId} AND o.payment_status = 'paid'
+      WHERE o.restaurant_id = ${restaurantId} AND o.status <> 'cancelled' AND o.payment_status = 'paid'
         AND o.paid_at >= ${fromDate} AND o.paid_at <= ${toDate}
       GROUP BY COALESCE(m.category, 'Uncategorized') ORDER BY revenue DESC`,
-    prisma.$queryRaw<ItemRow[]>`
+    tx.$queryRaw<ItemRow[]>`
       SELECT oi.name, SUM(oi.subtotal) AS revenue, SUM(oi.quantity) AS total_qty
       FROM order_items oi JOIN orders o ON oi.order_id = o.id
-      WHERE o.restaurant_id = ${restaurantId} AND o.payment_status = 'paid'
+      WHERE o.restaurant_id = ${restaurantId} AND o.status <> 'cancelled' AND o.payment_status = 'paid'
         AND o.paid_at >= ${fromDate} AND o.paid_at <= ${toDate}
       GROUP BY oi.name ORDER BY revenue DESC LIMIT 30`,
-    prisma.financialLedger.aggregate({
+    tx.financialLedger.aggregate({
       where: { restaurantId, type: 'REFUND', createdAt: { gte: fromDate, lte: toDate } },
       _sum: { amount: true }, _count: { id: true },
     }),
-  ]);
+  ]));
 
   // Batch 2: Orders (6 queries)
   const [
@@ -230,43 +237,45 @@ export async function buildReport(
     tableRows,
     avgItemsRows,
     dailyOrderRows,
-  ] = await Promise.all([
-    prisma.order.aggregate({
+  ] = await prisma.$transaction(async (tx) => Promise.all([
+    tx.order.aggregate({
       where: { restaurantId, createdAt: { gte: fromDate, lte: toDate } },
       _count: { id: true },
     }),
-    prisma.order.aggregate({
+    tx.order.aggregate({
       where: { restaurantId, createdAt: { gte: prevFromDate, lte: prevToDate } },
       _count: { id: true },
     }),
-    prisma.$queryRaw<DowRow[]>`
+    tx.$queryRaw<DowRow[]>`
       SELECT EXTRACT(DOW FROM created_at AT TIME ZONE 'UTC') AS dow,
-             COUNT(*) AS cnt, SUM(CASE WHEN payment_status = 'paid' THEN total ELSE 0 END) AS revenue
+             COUNT(*) AS cnt, SUM(CASE WHEN status <> 'cancelled' AND payment_status = 'paid' THEN total ELSE 0 END) AS revenue
       FROM orders
       WHERE restaurant_id = ${restaurantId}
         AND created_at >= ${fromDate} AND created_at <= ${toDate}
       GROUP BY EXTRACT(DOW FROM created_at AT TIME ZONE 'UTC') ORDER BY dow ASC`,
-    prisma.$queryRaw<TableRow[]>`
-      SELECT table_number, COUNT(*) AS order_count, SUM(total) AS revenue
+    tx.$queryRaw<TableRow[]>`
+      SELECT table_number, COUNT(*) AS order_count,
+             SUM(CASE WHEN payment_status = 'paid' THEN total ELSE 0 END) AS revenue
       FROM orders
-      WHERE restaurant_id = ${restaurantId} AND table_number IS NOT NULL
+      WHERE restaurant_id = ${restaurantId} AND status <> 'cancelled' AND table_number IS NOT NULL
         AND created_at >= ${fromDate} AND created_at <= ${toDate}
       GROUP BY table_number ORDER BY revenue DESC LIMIT 20`,
-    prisma.$queryRaw<AvgItemsRow[]>`
+    tx.$queryRaw<AvgItemsRow[]>`
       SELECT AVG(item_count) AS avg_items FROM (
         SELECT oi.order_id, SUM(oi.quantity) AS item_count
         FROM order_items oi JOIN orders o ON oi.order_id = o.id
         WHERE o.restaurant_id = ${restaurantId}
-          AND o.created_at >= ${fromDate} AND o.created_at <= ${toDate}
+            AND o.status <> 'cancelled'
+            AND o.created_at >= ${fromDate} AND o.created_at <= ${toDate}
         GROUP BY oi.order_id
       ) sub`,
-    prisma.$queryRaw<OrderDailyRow[]>`
+    tx.$queryRaw<OrderDailyRow[]>`
       SELECT DATE(created_at AT TIME ZONE 'UTC') AS date, COUNT(*) AS cnt,
-             SUM(CASE WHEN payment_status='paid' THEN total ELSE 0 END) AS revenue
+             SUM(CASE WHEN status <> 'cancelled' AND payment_status='paid' THEN total ELSE 0 END) AS revenue
       FROM orders WHERE restaurant_id = ${restaurantId}
         AND created_at >= ${fromDate} AND created_at <= ${toDate}
       GROUP BY DATE(created_at AT TIME ZONE 'UTC') ORDER BY date ASC`,
-  ]);
+  ]));
 
   // Batch 3: Inventory + supplier (8 queries)
   const [
@@ -278,8 +287,8 @@ export async function buildReport(
     prevWastageAgg,
     supplierProcessGrp,
     supplierBatchGrp,
-  ] = await Promise.all([
-    prisma.$queryRaw<InventoryRow[]>`
+  ] = await prisma.$transaction(async (tx) => Promise.all([
+    tx.$queryRaw<InventoryRow[]>`
       SELECT i.id AS item_id, i.name AS item_name, i.unit,
         COALESCE(b.total_purchased, 0)  AS total_purchased,
         COALESCE(b.total_cost, 0)       AS total_cost,
@@ -309,46 +318,46 @@ export async function buildReport(
       ) p ON i.id = p.input_item_id
       LEFT JOIN net_inventory net ON i.id = net.item_id AND net.restaurant_id = ${restaurantId}
       WHERE i.restaurant_id = ${restaurantId} AND i.is_active = true`,
-    prisma.wastageLog.groupBy({
+    tx.wastageLog.groupBy({
       by: ['reason'],
       where: { restaurantId, createdAt: { gte: fromDate, lte: toDate } },
       _sum: { quantity: true },
     }),
-    prisma.$queryRaw<WasteDayRow[]>`
+    tx.$queryRaw<WasteDayRow[]>`
       SELECT DATE(created_at AT TIME ZONE 'UTC') AS date, SUM(quantity) AS qty
       FROM wastage_logs
       WHERE restaurant_id = ${restaurantId}
         AND created_at >= ${fromDate} AND created_at <= ${toDate}
       GROUP BY DATE(created_at AT TIME ZONE 'UTC') ORDER BY date ASC`,
-    prisma.inventoryAdjustment.aggregate({
+    tx.inventoryAdjustment.aggregate({
       where: { restaurantId, createdAt: { gte: fromDate, lte: toDate } },
       _count: { id: true }, _sum: { adjustmentQuantity: true },
     }),
-    prisma.inventoryAdjustment.count({
+    tx.inventoryAdjustment.count({
       where: {
         restaurantId,
         adjustmentQuantity: { lt: new Decimal(0) },
         createdAt: { gte: fromDate, lte: toDate },
       },
     }),
-    prisma.wastageLog.aggregate({
+    tx.wastageLog.aggregate({
       where: { restaurantId, createdAt: { gte: prevFromDate, lte: prevToDate } },
       _sum: { quantity: true },
     }),
-    prisma.processingLog.groupBy({
+    tx.processingLog.groupBy({
       by: ['supplierName'],
       where: { restaurantId, createdAt: { gte: fromDate, lte: toDate } },
       _sum: { inputQuantity: true, outputQuantity: true, wastageQuantity: true },
       _avg: { yieldPercentage: true },
       _count: { _all: true },
     }),
-    prisma.inventoryBatch.groupBy({
+    tx.inventoryBatch.groupBy({
       by: ['supplierName'],
       where: { restaurantId, createdAt: { gte: fromDate, lte: toDate } },
       _sum: { totalCost: true, quantityPurchased: true },
       _count: { _all: true },
     }),
-  ]);
+  ]));
 
   // Batch 4: Kitchen + staff (8 queries)
   const [
@@ -360,40 +369,40 @@ export async function buildReport(
     salaryPaidAgg,
     salaryByRoleGrp,
     salaryAdjRows,
-  ] = await Promise.all([
-    prisma.processingLog.groupBy({
+  ] = await prisma.$transaction(async (tx) => Promise.all([
+    tx.processingLog.groupBy({
       by: ['processedBy'],
       where: { restaurantId, createdAt: { gte: fromDate, lte: toDate } },
       _sum: { inputQuantity: true, outputQuantity: true, wastageQuantity: true },
       _avg: { yieldPercentage: true },
       _count: { _all: true },
     }),
-    prisma.$queryRaw<ProcessDayRow[]>`
+    tx.$queryRaw<ProcessDayRow[]>`
       SELECT DATE(created_at AT TIME ZONE 'UTC') AS date,
         COUNT(*) AS runs, SUM(output_quantity) AS total_output, SUM(wastage_quantity) AS total_wastage
       FROM processing_logs WHERE restaurant_id = ${restaurantId}
         AND created_at >= ${fromDate} AND created_at <= ${toDate}
       GROUP BY DATE(created_at AT TIME ZONE 'UTC') ORDER BY date ASC`,
-    prisma.wastageLog.count({ where: { restaurantId, reason: 'spoilage', createdAt: { gte: fromDate, lte: toDate } } }),
-    prisma.wastageLog.count({ where: { restaurantId, reason: 'processing_loss', createdAt: { gte: fromDate, lte: toDate } } }),
-    prisma.staff.count({ where: { restaurantId, isActive: true } }),
-    prisma.salaryRecord.aggregate({
+    tx.wastageLog.count({ where: { restaurantId, reason: 'spoilage', createdAt: { gte: fromDate, lte: toDate } } }),
+    tx.wastageLog.count({ where: { restaurantId, reason: 'processing_loss', createdAt: { gte: fromDate, lte: toDate } } }),
+    tx.staff.count({ where: { restaurantId, isActive: true } }),
+    tx.salaryRecord.aggregate({
       where: { restaurantId, status: 'paid', paidAt: { gte: fromDate, lte: toDate } },
       _sum: { finalAmount: true }, _count: { id: true },
     }),
-    prisma.salaryRecord.groupBy({
+    tx.salaryRecord.groupBy({
       by: ['staffRole'],
       where: { restaurantId, status: 'paid', paidAt: { gte: fromDate, lte: toDate } },
       _sum: { finalAmount: true }, _count: { _all: true },
     }),
-    prisma.$queryRaw<SalaryAdjRow[]>`
+    tx.$queryRaw<SalaryAdjRow[]>`
       SELECT
         SUM(CASE WHEN adj->>'type'='bonus' THEN (adj->>'amount')::numeric ELSE 0 END) AS bonuses,
         SUM(CASE WHEN adj->>'type'='deduction' THEN (adj->>'amount')::numeric ELSE 0 END) AS deductions
       FROM salary_records, jsonb_array_elements(adjustments) adj
       WHERE restaurant_id = ${restaurantId} AND status = 'paid'
         AND paid_at >= ${fromDate} AND paid_at <= ${toDate}`,
-  ]);
+  ]));
 
   // Batch 5: Financial + closing + forecast inputs (7 queries)
   const [
@@ -404,24 +413,24 @@ export async function buildReport(
     cashFlowRows,
     closingSessions,
     closingVarianceRows,
-  ] = await Promise.all([
-    prisma.salaryRecord.aggregate({
+  ] = await prisma.$transaction(async (tx) => Promise.all([
+    tx.salaryRecord.aggregate({
       where: { restaurantId, status: 'paid', paidAt: { gte: prevFromDate, lte: prevToDate } },
       _sum: { finalAmount: true },
     }),
-    prisma.salaryRecord.aggregate({
+    tx.salaryRecord.aggregate({
       where: { restaurantId, status: 'pending' },
       _sum: { finalAmount: true },
     }),
-    prisma.salaryRecord.count({
+    tx.salaryRecord.count({
       where: { restaurantId, status: 'pending', dueDate: { lt: new Date() } },
     }),
-    prisma.financialLedger.groupBy({
+    tx.financialLedger.groupBy({
       by: ['type', 'direction'],
       where: { restaurantId, createdAt: { gte: fromDate, lte: toDate } },
       _sum: { amount: true }, _count: { _all: true },
     }),
-    prisma.$queryRaw<CashFlowRow[]>`
+    tx.$queryRaw<CashFlowRow[]>`
       SELECT DATE(created_at AT TIME ZONE 'UTC') AS date,
         SUM(CASE WHEN direction='IN'  THEN amount ELSE 0 END) AS inflow,
         SUM(CASE WHEN direction='OUT' THEN amount ELSE 0 END) AS outflow
@@ -429,12 +438,12 @@ export async function buildReport(
       WHERE restaurant_id = ${restaurantId}
         AND created_at >= ${fromDate} AND created_at <= ${toDate}
       GROUP BY DATE(created_at AT TIME ZONE 'UTC') ORDER BY date ASC`,
-    prisma.closingSession.findMany({
+    tx.closingSession.findMany({
       where: { restaurantId, closingDate: { gte: fromDate, lte: toDate } },
       orderBy: { closingDate: 'asc' },
       include: { dailyClosings: { select: { varianceQuantity: true } } },
     }),
-    prisma.$queryRaw<ClosingVarianceRow[]>`
+    tx.$queryRaw<ClosingVarianceRow[]>`
       SELECT dc.item_id, i.name AS item_name,
         AVG(ABS(dc.variance_percent)) AS avg_variance_pct,
         SUM(dc.variance_quantity)     AS total_variance,
@@ -443,44 +452,44 @@ export async function buildReport(
       WHERE dc.restaurant_id = ${restaurantId}
         AND dc.closing_date >= ${fromDate} AND dc.closing_date <= ${toDate}
       GROUP BY dc.item_id, i.name ORDER BY avg_variance_pct DESC LIMIT 20`,
-  ]);
+  ]));
 
   // Batch 6: Net inventory + order usage + cancelled count (3 queries)
   const [
     netInventory,
     orderUsageGrp,
     cancelledCount,
-  ] = await Promise.all([
-    prisma.netInventory.findMany({
+  ] = await prisma.$transaction(async (tx) => Promise.all([
+    tx.netInventory.findMany({
       where: { restaurantId },
       include: { item: { select: { name: true, unit: true, isActive: true } } },
     }),
-    prisma.orderInventoryUsage.groupBy({
+    tx.orderInventoryUsage.groupBy({
       by: ['inventoryItemId', 'inventoryItemName'],
       where: { restaurantId, createdAt: { gte: fromDate, lte: toDate } },
       _sum: { quantityUsed: true },
     }),
-    prisma.order.count({
+    tx.order.count({
       where: { restaurantId, status: 'cancelled', createdAt: { gte: fromDate, lte: toDate } },
     }),
-  ]);
+  ]));
 
   // prevSalaryAgg came from batch 5 (named prevRevenueAggB5 to avoid slot clash)
   const prevSalaryAgg = prevRevenueAggB5;
 
   // Batch 7: Order status/payment grouping (2 queries Ã¢â‚¬â€ kept last, small)
-  const [byStatusGrp, byPayGrp] = await Promise.all([
-    prisma.order.groupBy({
+  const [byStatusGrp, byPayGrp] = await prisma.$transaction(async (tx) => Promise.all([
+    tx.order.groupBy({
       by: ['status'],
       where: { restaurantId, createdAt: { gte: fromDate, lte: toDate } },
       _count: { id: true },
     }),
-    prisma.order.groupBy({
+    tx.order.groupBy({
       by: ['paymentStatus'],
-      where: { restaurantId, createdAt: { gte: fromDate, lte: toDate } },
+      where: { restaurantId, status: { not: 'cancelled' }, createdAt: { gte: fromDate, lte: toDate } },
       _count: { id: true },
     }),
-  ]);
+  ]));
 
   // Ã¢â€â‚¬Ã¢â€â‚¬ 1. Revenue section Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
 
@@ -701,18 +710,25 @@ export async function buildReport(
   const bonuses      = n(salaryAdjRows[0]?.bonuses);
   const deductions   = n(salaryAdjRows[0]?.deductions);
 
-  const waiterGrp = await prisma.order.groupBy({
-    by: ['createdBy'],
-    where: { restaurantId, createdAt: { gte: fromDate, lte: toDate } },
-    _count: { id: true },
-    _sum: { total: true },
-  });
+  const waiterGrp = await prisma.$queryRaw<WaiterRow[]>`
+    SELECT o.created_by AS staff_id,
+           COALESCE(NULLIF(u.name, ''), 'Staff ' || LEFT(o.created_by, 8)) AS staff_name,
+           COUNT(*) AS order_count,
+           COUNT(*) FILTER (WHERE o.payment_status = 'paid') AS paid_order_count,
+           COALESCE(SUM(o.total) FILTER (WHERE o.payment_status = 'paid'), 0) AS revenue
+    FROM orders o
+    LEFT JOIN users u ON u.id = o.created_by
+    WHERE o.restaurant_id = ${restaurantId}
+    AND o.status <> 'cancelled'
+    AND o.created_at >= ${fromDate} AND o.created_at <= ${toDate}
+    GROUP BY o.created_by, u.name`;
 
   const waiterPerformance = waiterGrp.map(w => ({
-    staffId:       w.createdBy,
-    ordersCreated: n(w._count.id),
-    revenue:       n(w._sum.total),
-    avgOrderValue: n(w._count.id) > 0 ? n(w._sum.total) / n(w._count.id) : 0,
+    staffId:       w.staff_id,
+    staffName:     w.staff_name,
+    ordersCreated: n(w.order_count),
+    revenue:       n(w.revenue),
+    avgOrderValue: n(w.paid_order_count) > 0 ? n(w.revenue) / n(w.paid_order_count) : 0,
   })).sort((a, b) => b.ordersCreated - a.ordersCreated);
 
   const managerGrp = closingSessions.reduce<Map<string, { count: number; totalVarPct: number }>>((m, s) => {
@@ -811,7 +827,7 @@ export async function buildReport(
       const dir = v > mu ? 'spike' : 'drop';
       anomalies.push({
         id: `a${++anomId}`, type, severity: sev, date: dates[i],
-        description: `${label} ${dir} on ${dates[i]}: ${v.toFixed(2)} (${z > 0 ? '+' : ''}${z.toFixed(1)}ÃÆ’ from mean ${mu.toFixed(2)})`,
+        description: `${label} ${dir} on ${dates[i]}: ${v.toFixed(2)} (${z > 0 ? '+' : ''}${z.toFixed(1)} standard deviations from the average of ${mu.toFixed(2)})`,
         value: v, zScore: z,
       });
     });
@@ -828,7 +844,7 @@ export async function buildReport(
   if (orderAnalytics.cancellationRatePct > 25) {
     anomalies.push({
       id: `a${++anomId}`, type: 'high_cancellation_rate', severity: 'high',
-      description: `Order cancellation rate is ${orderAnalytics.cancellationRatePct.toFixed(1)}% Ã¢â‚¬â€ threshold is 25%`,
+      description: `Order cancellation rate is ${orderAnalytics.cancellationRatePct.toFixed(1)}%. The review threshold is 25%.`,
       value: orderAnalytics.cancellationRatePct,
     });
   }
@@ -845,7 +861,7 @@ export async function buildReport(
   if (inventoryAnalytics.negAdjustmentCount > 5) {
     anomalies.push({
       id: `a${++anomId}`, type: 'excess_inventory_adjustments', severity: 'medium',
-      description: `${inventoryAnalytics.negAdjustmentCount} negative inventory adjustments in period Ã¢â‚¬â€ possible manual corrections or losses`,
+      description: `${inventoryAnalytics.negAdjustmentCount} negative inventory adjustments were recorded in this period. Review them for possible manual corrections or losses.`,
       value: inventoryAnalytics.negAdjustmentCount,
     });
   }

@@ -11,6 +11,7 @@ import type { MenuItem } from '@/src/lib/types';
 interface Props {
   items: MenuItem[];
   cartQtyMap: Map<string, number>;
+  stagedQtyMap: Map<string, number>;
   onAdd: (item: MenuItem) => void;
 }
 
@@ -20,7 +21,7 @@ const TAG_COLOR: Record<string, string> = {
   vegan:  '#7c3aed',
 };
 
-export function MenuGrid({ items, cartQtyMap, onAdd }: Props) {
+export function MenuGrid({ items, cartQtyMap, stagedQtyMap, onAdd }: Props) {
   return (
     <FlatList
       data={items}
@@ -30,12 +31,19 @@ export function MenuGrid({ items, cartQtyMap, onAdd }: Props) {
       columnWrapperStyle={styles.row}
       renderItem={({ item }) => {
         const qty = cartQtyMap.get(item.id) ?? 0;
-        const unavailable = !item.isAvailable;
+        const stagedQty = stagedQtyMap.get(item.id) ?? 0;
+        const outOfStock = item.availableServings === 0;
+        const limitReached = item.availableServings != null && stagedQty >= item.availableServings;
+        const unavailable = !item.isAvailable || outOfStock || limitReached;
         return (
           <TouchableOpacity
             activeOpacity={unavailable ? 1 : 0.75}
             onPress={() => !unavailable && onAdd(item)}
-            style={[styles.card, unavailable && styles.cardUnavailable]}
+            disabled={unavailable}
+            style={[
+              styles.card,
+              outOfStock ? styles.cardOutOfStock : unavailable && styles.cardUnavailable,
+            ]}
           >
             {/* Veg/nonveg dot */}
             <View style={[styles.tagDot, { backgroundColor: TAG_COLOR[item.tag] ?? '#6b7280' }]} />
@@ -49,8 +57,10 @@ export function MenuGrid({ items, cartQtyMap, onAdd }: Props) {
               )}
             </View>
             {unavailable && (
-              <View style={styles.unavailableOverlay}>
-                <Text style={styles.unavailableText}>Unavailable</Text>
+              <View style={[styles.unavailableOverlay, outOfStock && styles.outOfStockOverlay]}>
+                <Text style={[styles.unavailableText, outOfStock && styles.outOfStockText]}>
+                  {outOfStock ? 'Out of stock' : limitReached && item.isAvailable ? 'Limit reached' : 'Unavailable'}
+                </Text>
               </View>
             )}
           </TouchableOpacity>
@@ -75,6 +85,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   cardUnavailable: { opacity: 0.6 },
+  cardOutOfStock: { borderColor: '#fca5a5', backgroundColor: '#fef2f2' },
   tagDot: {
     width: 8, height: 8, borderRadius: 4, marginBottom: 6,
   },
@@ -93,4 +104,6 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   unavailableText: { fontSize: 11, color: '#6b7280', fontWeight: '600' },
+  outOfStockOverlay: { backgroundColor: 'rgba(254,242,242,0.82)' },
+  outOfStockText: { color: '#b91c1c' },
 });

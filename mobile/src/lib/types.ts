@@ -36,6 +36,7 @@ export interface MenuItem {
   isAvailable: boolean;
   sortOrder: number;
   isDeleted?: boolean;
+  availableServings?: number | null;
 }
 
 export interface OrderItem {

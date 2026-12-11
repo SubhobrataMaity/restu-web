@@ -57,7 +57,11 @@ export function PurchaseModal({ restaurantId, items, open, onClose }: Props) {
       <form onSubmit={handleSubmit} className="space-y-4">
         <Select label="Inventory Item" value={itemId} onChange={(e) => setItemId(e.target.value)} required>
           <option value="">Select item…</option>
-          {items.map((i) => <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>)}
+          {items.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.name} ({i.unit}) · {i.requiresProcessing ? 'Needs processing' : 'Directly usable'}
+            </option>
+          ))}
         </Select>
         <div className="grid grid-cols-2 gap-3">
           <Input

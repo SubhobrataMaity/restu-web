@@ -8,5 +8,6 @@ export function useMenuItems(restaurantId: string) {
     queryFn: () => api.get(`/api/restaurants/${restaurantId}/menu`),
     enabled: !!restaurantId,
     staleTime: 5 * 60_000,
+    refetchInterval: 15_000,
   });
 }

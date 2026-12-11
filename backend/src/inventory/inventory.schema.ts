@@ -6,6 +6,7 @@ import { AdjustmentReason, AuditActionType, InventoryUnit, WastageReason } from 
 export const createInventoryItemSchema = z.object({
   name: z.string().min(1).max(100),
   unit: z.nativeEnum(InventoryUnit),
+  requiresProcessing: z.boolean().default(true),
 });
 
 export type CreateInventoryItemInput = z.infer<typeof createInventoryItemSchema>;

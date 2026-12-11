@@ -10,11 +10,14 @@ const TAG_DOT: Record<string, string> = {
 interface Props {
   item: MenuItem;
   qtyInCart: number;
+  qtyStaged: number;
   onAdd: (item: MenuItem) => void;
 }
 
-export function MenuItemCard({ item, qtyInCart, onAdd }: Props) {
-  const unavailable = !item.isAvailable;
+export function MenuItemCard({ item, qtyInCart, qtyStaged, onAdd }: Props) {
+  const outOfStock = item.availableServings === 0;
+  const limitReached = item.availableServings != null && qtyStaged >= item.availableServings;
+  const unavailable = !item.isAvailable || outOfStock || limitReached;
 
   return (
     <button
@@ -23,7 +26,9 @@ export function MenuItemCard({ item, qtyInCart, onAdd }: Props) {
       disabled={unavailable}
       className={[
         'relative flex flex-col rounded-xl border bg-white p-3 text-left shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-blue-400',
-        unavailable
+        outOfStock
+          ? 'border-red-300 bg-red-50 opacity-80 cursor-not-allowed'
+          : unavailable
           ? 'border-gray-100 opacity-50 cursor-not-allowed'
           : 'border-gray-200 hover:border-blue-300 hover:shadow-md active:scale-95 cursor-pointer',
       ].join(' ')}
@@ -43,8 +48,8 @@ export function MenuItemCard({ item, qtyInCart, onAdd }: Props) {
 
       {/* Unavailable badge */}
       {unavailable && (
-        <span className="absolute right-2 top-2 rounded bg-gray-200 px-1.5 py-0.5 text-xs font-semibold text-gray-500 leading-none">
-          Off
+        <span className={`absolute right-2 top-2 rounded px-1.5 py-0.5 text-xs font-semibold leading-none ${outOfStock ? 'bg-red-100 text-red-700' : 'bg-gray-200 text-gray-500'}`}>
+          {outOfStock ? 'Out of stock' : limitReached && item.isAvailable ? 'Limit reached' : 'Off'}
         </span>
       )}
 

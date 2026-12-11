@@ -145,7 +145,7 @@ export interface StaffAnalytics {
   deductionsTotal:    number
   salaryByRole:       { role: string; count: number; total: number }[]
   kitchenPerformance: { staffId: string; avgYield: number; runCount: number; totalWastage: number }[]
-  waiterPerformance:  { staffId: string; ordersCreated: number; revenue: number; avgOrderValue: number }[]
+  waiterPerformance:  { staffId: string; staffName: string; ordersCreated: number; revenue: number; avgOrderValue: number }[]
   managerClosing:     { staffId: string; sessionCount: number; avgVariancePct: number }[]
 }
 

@@ -1,12 +1,12 @@
 'use client';
 import Link from 'next/link';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
 import { useRestaurantContext } from '@/context/RestaurantContext';
-import { useUpdatePaymentStatus } from '@/hooks/useOrders';
+import { useGenerateBill, useUpdatePaymentStatus } from '@/hooks/useOrders';
 import { useRestaurant } from '@/hooks/useRestaurant';
 import { usePermissions } from '@/hooks/usePermissions';
 import { PaymentStatusBadge, OrderStatusBadge } from '@/components/ui/Badge';
@@ -26,7 +26,18 @@ const INR_FORMATTER = new Intl.NumberFormat('en-IN', {
 
 export function BillModal({ order, restaurantId, open, onClose }: Props) {
   const billRef = useRef<HTMLDivElement>(null);
+  const [generatedOrderState, setGeneratedOrderState] = useState<{ orderId: string; order: Order } | null>(null);
+  const [discountInputState, setDiscountInputState] = useState<{ orderId: string; value: string } | null>(null);
+  const generatedOrder = generatedOrderState?.orderId === order.id
+    && new Date(generatedOrderState.order.updatedAt) >= new Date(order.updatedAt)
+    ? generatedOrderState.order
+    : null;
+  const discountInput = discountInputState?.orderId === order.id
+    ? discountInputState.value
+    : order.isOwnerTable ? '100' : order.discountPercent ?? '0';
+  const displayOrder = generatedOrder ?? order;
   const { data: restaurant } = useRestaurant(restaurantId);
+  const billMutation = useGenerateBill(restaurantId);
   const paymentMutation = useUpdatePaymentStatus(restaurantId);
   const perms = usePermissions();
   const { role } = useRestaurantContext();
@@ -34,10 +45,32 @@ export function BillModal({ order, restaurantId, open, onClose }: Props) {
     restaurant?.name.trim() && restaurant?.address?.trim() && restaurant?.phone?.trim(),
   );
 
-  const subtotal = Number.parseFloat(order.subtotal);
-  const sgst = Math.round(subtotal * 0.025 * 100) / 100;
-  const cgst = Math.round(subtotal * 0.025 * 100) / 100;
-  const total = subtotal + sgst + cgst;
+  const subtotal = Number.parseFloat(displayOrder.subtotal);
+  const parsedDiscount = Number(discountInput);
+  const discountPercent = displayOrder.isOwnerTable
+    ? 100
+    : Number.isFinite(parsedDiscount) ? Math.min(100, Math.max(0, parsedDiscount)) : 0;
+  const calculatedDiscountAmount = Math.round(subtotal * discountPercent) / 100;
+  const discountedSubtotal = subtotal - calculatedDiscountAmount;
+  const taxRate = Number.parseFloat(restaurant?.taxRate ?? '0.05');
+  const taxInclusive = restaurant?.taxInclusive ?? false;
+  const calculatedTax = taxInclusive
+    ? Math.round((discountedSubtotal - discountedSubtotal / (1 + taxRate)) * 100) / 100
+    : Math.round(discountedSubtotal * taxRate * 100) / 100;
+  const savedDiscountMatches = Boolean(
+    displayOrder.billGeneratedAt && Number.parseFloat(displayOrder.discountPercent ?? '0') === discountPercent,
+  );
+  const discountAmount = savedDiscountMatches
+    ? Number.parseFloat(displayOrder.discountAmount)
+    : calculatedDiscountAmount;
+  const tax = savedDiscountMatches ? Number.parseFloat(displayOrder.tax) : calculatedTax;
+  const total = savedDiscountMatches
+    ? Number.parseFloat(displayOrder.total)
+    : taxInclusive ? discountedSubtotal : discountedSubtotal + tax;
+  const sgst = Math.round(tax / 2 * 100) / 100;
+  const cgst = tax - sgst;
+  const discountNeedsGeneration = (discountPercent > 0 || Boolean(displayOrder.billGeneratedAt))
+    && !savedDiscountMatches;
 
   const handlePrint = () => {
     if (!receiptDetailsComplete) {
@@ -132,16 +165,30 @@ export function BillModal({ order, restaurantId, open, onClose }: Props) {
     `);
     win.document.close();
     win.focus();
-    win.addEventListener('afterprint', () => win.close(), { once: true });
-    setTimeout(() => { if (!win.closed) win.print(); }, 500);
+    setTimeout(() => { win.print(); win.close(); }, 500);
   };
 
   const handleMarkPaid = async () => {
+    if (discountNeedsGeneration) {
+      toast.error('Generate the bill to save the discount before marking it paid');
+      return;
+    }
     try {
       await paymentMutation.mutateAsync({ orderId: order.id, paymentStatus: 'paid' });
       toast.success('Order marked as paid');
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Payment update failed');
+    }
+  };
+
+  const handleGenerateBill = async () => {
+    try {
+      const generated = await billMutation.mutateAsync({ orderId: order.id, discountPercent });
+      setGeneratedOrderState({ orderId: order.id, order: generated });
+      setDiscountInputState({ orderId: order.id, value: generated.discountPercent });
+      toast.success(order.isOwnerTable ? 'Owner bill generated and settled' : 'Bill generated');
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Bill generation failed');
     }
   };
 
@@ -162,11 +209,11 @@ export function BillModal({ order, restaurantId, open, onClose }: Props) {
               {restaurant?.gstNumber?.trim() && <p className="text-xs text-gray-500">GSTIN: {restaurant.gstNumber}</p>}
               <div className="divider border-t border-dashed border-gray-300 my-3" />
               <p className="text-xs text-gray-500">
-                {format(new Date(order.createdAt), 'MMM d, yyyy · HH:mm')}
+                {format(new Date(displayOrder.createdAt), 'MMM d, yyyy · HH:mm')}
               </p>
               <p className="text-xs text-gray-500">
-                Order: <span className="font-mono">{order.id.slice(0, 8).toUpperCase()}</span>
-                {order.tableNumber && ` · Table ${order.tableNumber}`}
+                Order: <span className="font-mono">{displayOrder.id.slice(0, 8).toUpperCase()}</span>
+                {displayOrder.tableNumber && ` · Table ${displayOrder.tableNumber}`}
               </p>
             </div>
 
@@ -178,7 +225,7 @@ export function BillModal({ order, restaurantId, open, onClose }: Props) {
                 <span>Item</span>
                 <span>Amount</span>
               </div>
-              {order.items.map((item) => (
+              {displayOrder.items.map((item) => (
                 <div key={item.id} className="row flex justify-between text-sm">
                   <span className="flex-1">
                     {item.name}
@@ -198,12 +245,22 @@ export function BillModal({ order, restaurantId, open, onClose }: Props) {
                 <span className="text-gray-600">Subtotal</span>
                 <span>{INR_FORMATTER.format(subtotal)}</span>
               </div>
+              {discountPercent > 0 && (
+                <div className="row flex justify-between text-sm">
+                  <span className="text-gray-600">Discount ({discountPercent}%)</span>
+                  <span>−{INR_FORMATTER.format(discountAmount)}</span>
+                </div>
+              )}
               <div className="row flex justify-between text-sm">
-                <span className="text-gray-600">SGST (2.5%)</span>
+                <span className="text-gray-600">
+                  SGST ({taxInclusive ? 'included · ' : ''}{(taxRate * 50).toFixed(2)}%)
+                </span>
                 <span>{INR_FORMATTER.format(sgst)}</span>
               </div>
               <div className="row flex justify-between text-sm">
-                <span className="text-gray-600">CGST (2.5%)</span>
+                <span className="text-gray-600">
+                  CGST ({taxInclusive ? 'included · ' : ''}{(taxRate * 50).toFixed(2)}%)
+                </span>
                 <span>{INR_FORMATTER.format(cgst)}</span>
               </div>
               <div className="total-row flex justify-between text-base font-bold border-t border-gray-200 pt-2 mt-1">
@@ -215,7 +272,7 @@ export function BillModal({ order, restaurantId, open, onClose }: Props) {
             <div className="divider border-t border-dashed border-gray-300 my-3" />
 
             <div className="footer text-center text-xs text-gray-400">
-              {order.notes && <p className="mt-1 italic">{order.notes}</p>}
+              {displayOrder.notes && <p className="mt-1 italic">{displayOrder.notes}</p>}
               <p className="mt-3">Thank you for dining with us!</p>
             </div>
           </div>
@@ -230,27 +287,57 @@ export function BillModal({ order, restaurantId, open, onClose }: Props) {
               : ' Ask the owner to complete them in Restaurant Settings.'}
           </div>
         )}
+        {perms.canUpdatePayment && displayOrder.paymentStatus === 'unpaid' && displayOrder.status !== 'cancelled' && (
+          <div className="flex items-end gap-3 rounded-lg border border-gray-200 p-3">
+            <label className="flex-1 text-sm font-medium text-gray-700">
+              Bill discount (%)
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                value={discountInput}
+                onChange={(event) => setDiscountInputState({ orderId: order.id, value: event.target.value })}
+                disabled={displayOrder.isOwnerTable}
+                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm disabled:bg-gray-100"
+              />
+            </label>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={billMutation.isPending}
+              disabled={!displayOrder.isOwnerTable && (!Number.isFinite(parsedDiscount) || parsedDiscount < 0 || parsedDiscount > 100)}
+              onClick={handleGenerateBill}
+            >
+              Generate Bill{displayOrder.isOwnerTable ? ' · Settle ₹0' : ''}
+            </Button>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <OrderStatusBadge status={order.status} />
-            <PaymentStatusBadge status={order.paymentStatus} />
+            <OrderStatusBadge status={displayOrder.status} />
+            <PaymentStatusBadge status={displayOrder.paymentStatus} />
           </div>
           <div className="flex gap-2">
-            {perms.canUpdatePayment && order.paymentStatus === 'unpaid' && order.status !== 'cancelled' && (
+            {perms.canUpdatePayment && displayOrder.paymentStatus === 'unpaid' && displayOrder.status !== 'cancelled' && (
               <Button
                 variant="primary"
                 size="sm"
                 loading={paymentMutation.isPending}
+                disabled={discountNeedsGeneration}
                 onClick={handleMarkPaid}
               >
                 Mark Paid
               </Button>
             )}
-            {perms.canGenerateBill && (
-              <Button variant="secondary" size="sm" onClick={handlePrint} disabled={!receiptDetailsComplete}>
-                🖨 Print
-              </Button>
-            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handlePrint}
+              disabled={!receiptDetailsComplete || discountNeedsGeneration}
+            >
+              🖨 Print
+            </Button>
             <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
           </div>
         </div>

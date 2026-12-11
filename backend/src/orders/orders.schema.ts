@@ -53,6 +53,10 @@ export const updatePaymentStatusSchema = z.object({
   paymentStatus: z.nativeEnum(PaymentStatus),
 });
 
+export const generateBillSchema = z.object({
+  discountPercent: z.number().min(0).max(100).default(0),
+});
+
 export const addOrderItemsSchema = z.object({
   items: z.array(orderItemInputSchema).min(1).max(50),
   allowMissingRecipes: z.boolean().default(false),

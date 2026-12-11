@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { formatDistanceToNow } from 'date-fns';
+import { format, formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 import { useRestaurantContext } from '@/context/RestaurantContext';
 import { useOrders, useUpdatePaymentStatus } from '@/hooks/useOrders';
@@ -8,8 +8,8 @@ import { usePermissions } from '@/hooks/usePermissions';
 import { BillModal } from '@/components/billing/BillModal';
 import { PageSpinner } from '@/components/ui/Spinner';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
-import { ApiResponseError } from '@/lib/api';
-import type { Order, PaymentStatus, OrderStatus } from '@/lib/types';
+import { ApiResponseError, get, rPath } from '@/lib/api';
+import type { Order, OrdersListResponse, PaymentStatus, OrderStatus } from '@/lib/types';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -38,6 +38,36 @@ const PAYMENT_COLOR: Record<PaymentStatus, string> = {
 };
 
 type FilterTab = 'all' | 'unpaid' | 'paid';
+
+async function fetchAllOrders(restaurantId: string, paymentStatus: 'paid' | 'unpaid') {
+  const limit = 100;
+  const orders: Order[] = [];
+  let offset = 0;
+  let total = 0;
+
+  do {
+    const qs = new URLSearchParams({
+      paymentStatus,
+      limit: String(limit),
+      offset: String(offset),
+    });
+    const page = await get<OrdersListResponse>(
+      rPath(restaurantId, `/orders?${qs}`),
+    );
+    orders.push(...page.orders);
+    total = page.total;
+    offset += page.orders.length;
+    if (page.orders.length === 0 && offset < total) {
+      throw new Error('Could not load all bills. Please retry.');
+    }
+  } while (offset < total);
+
+  return orders;
+}
+
+function csvCell(value: string) {
+  return `"${value.replace(/"/g, '""')}"`;
+}
 
 // ── Order Bill Card ─────────────────────────────────────────────────────────────
 
@@ -158,10 +188,11 @@ function OrderBillCard({ order, currency, restaurantId, onViewBill }: OrderBillC
 // ── Bill Tables Page ──────────────────────────────────────────────────────────
 
 export default function BillTablesPage() {
-  const { restaurantId } = useRestaurantContext();
+  const { restaurantId, role } = useRestaurantContext();
   const perms = usePermissions();
   const [filter, setFilter] = useState<FilterTab>('unpaid');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
+  const [isExporting, setIsExporting] = useState(false);
 
   // Grab all non-cancelled orders (paid + unpaid)
   const { data: unpaidData, isLoading: unpaidLoading, error } = useOrders(restaurantId, {
@@ -194,8 +225,45 @@ export default function BillTablesPage() {
     return true;
   });
 
-  const unpaidCount = (unpaidData?.orders ?? []).filter((o) => o.tableNumber).length;
-  const paidCount   = (paidData?.orders   ?? []).filter((o) => o.tableNumber).length;
+  const unpaidCount = allOrders.filter((order) => order.paymentStatus === 'unpaid').length;
+  const paidCount   = allOrders.filter((order) => order.paymentStatus === 'paid').length;
+
+  const handleExportBills = async () => {
+    if (role !== 'owner' || isExporting) return;
+    setIsExporting(true);
+
+    try {
+      const [unpaidOrders, paidOrders] = await Promise.all([
+        fetchAllOrders(restaurantId, 'unpaid'),
+        fetchAllOrders(restaurantId, 'paid'),
+      ]);
+      const orders = [...unpaidOrders, ...paidOrders]
+        .filter((order) => order.status !== 'cancelled')
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      const rows = [
+        ['Sr. Number', 'Date', 'Bill Amount', 'Paid or Unpaid'],
+        ...orders.map((order, index) => [
+          String(index + 1),
+          format(new Date(order.billGeneratedAt ?? order.createdAt), 'dd/MM/yyyy'),
+          Number(order.total).toFixed(2),
+          order.paymentStatus === 'paid' ? 'Paid' : 'Unpaid',
+        ]),
+      ];
+      const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}`;
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `bills-${format(new Date(), 'yyyy-MM-dd')}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      toast.error(err instanceof ApiResponseError ? err.message : 'Bill export failed');
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   if (!perms.canGenerateBill) {
     return (
@@ -219,27 +287,38 @@ export default function BillTablesPage() {
             {unpaidCount} unpaid · {paidCount} paid today
           </p>
         </div>
-        {/* Filter tabs */}
-        <div className="flex rounded-lg border border-gray-200 bg-gray-50 p-1 gap-1">
-          {(['unpaid', 'all', 'paid'] as FilterTab[]).map((tab) => (
+        <div className="flex flex-wrap items-center gap-3">
+          {role === 'owner' && (
             <button
-              key={tab}
-              onClick={() => setFilter(tab)}
-              className={[
-                'rounded-md px-3 py-1.5 text-sm font-medium capitalize transition-colors',
-                filter === tab
-                  ? 'bg-white text-gray-900 shadow-sm'
-                  : 'text-gray-500 hover:text-gray-700',
-              ].join(' ')}
+              onClick={handleExportBills}
+              disabled={isExporting}
+              className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 disabled:cursor-wait disabled:opacity-60"
             >
-              {tab}
-              {tab === 'unpaid' && unpaidCount > 0 && (
-                <span className="ml-1.5 rounded-full bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-600">
-                  {unpaidCount}
-                </span>
-              )}
+              {isExporting ? 'Preparing export…' : 'Download bills (Excel CSV)'}
             </button>
-          ))}
+          )}
+          {/* Filter tabs */}
+          <div className="flex rounded-lg border border-gray-200 bg-gray-50 p-1 gap-1">
+            {(['unpaid', 'all', 'paid'] as FilterTab[]).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setFilter(tab)}
+                className={[
+                  'rounded-md px-3 py-1.5 text-sm font-medium capitalize transition-colors',
+                  filter === tab
+                    ? 'bg-white text-gray-900 shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700',
+                ].join(' ')}
+              >
+                {tab}
+                {tab === 'unpaid' && unpaidCount > 0 && (
+                  <span className="ml-1.5 rounded-full bg-red-100 px-1.5 py-0.5 text-xs font-semibold text-red-600">
+                    {unpaidCount}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 

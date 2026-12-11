@@ -3,12 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { del, get, patch, post, rPath } from '@/lib/api';
 import type { MenuItem, FoodTag } from '@/lib/types';
 
-export function useMenuItems(restaurantId: string) {
+export function useMenuItems(restaurantId: string, refetchInterval?: number) {
   return useQuery<MenuItem[]>({
     queryKey: ['menu', restaurantId],
     queryFn: ({ signal }) => get(rPath(restaurantId, '/menu'), { signal }),
     enabled: !!restaurantId,
     staleTime: 2 * 60_000,
+    refetchInterval,
     refetchOnMount: false,
     refetchOnWindowFocus: false,
     retry: false,

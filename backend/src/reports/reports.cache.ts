@@ -13,7 +13,7 @@ const memStore = new Map<string, CacheEntry>();
 const inFlight = new Map<string, Promise<FullReport>>();
 
 function buildKey(restaurantId: string, from: string, to: string, aiEnabled: boolean): string {
-  return `report:${restaurantId}:v2:${from}:${to}:${aiEnabled ? '1' : '0'}`;
+  return `report:${restaurantId}:v3:${from}:${to}:${aiEnabled ? '1' : '0'}`;
 }
 
 class ReportCache {

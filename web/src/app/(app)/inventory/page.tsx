@@ -76,7 +76,7 @@ export default function InventoryPage() {
             disabled={!perms.canPurchaseStock}
             title={!perms.canPurchaseStock ? 'Managers and owners only' : undefined}
             onClick={() => setActiveModal('bulkPurchase')}
-          >Add Raw Inventory</Button>
+          >Purchase Inventory</Button>
           <Button
             variant="secondary" size="sm"
             disabled={!perms.canProcessStock}
@@ -169,7 +169,7 @@ export default function InventoryPage() {
         <div className="border-b border-gray-100 px-5 py-4 flex items-center justify-between">
           <div>
             <h2 className="font-semibold text-gray-900">Raw Inventory Batches</h2>
-            <p className="text-xs text-gray-400 mt-0.5">Purchased stock awaiting processing — not usable for orders</p>
+            <p className="text-xs text-gray-400 mt-0.5">Purchased stock awaiting processing — only for items configured to require processing</p>
           </div>
           <button
             onClick={() => setShowAllBatches((v) => !v)}

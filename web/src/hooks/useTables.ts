@@ -18,7 +18,7 @@ export function useTables(restaurantId: string) {
 export function useCreateTable(restaurantId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { name: string; capacity: number; isActive?: boolean }) =>
+    mutationFn: (data: { name: string; capacity: number; isOwnerTable?: boolean; isActive?: boolean }) =>
       post<Table>(rPath(restaurantId, '/tables'), data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tables', restaurantId] });
@@ -29,7 +29,13 @@ export function useCreateTable(restaurantId: string) {
 export function useUpdateTable(restaurantId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ tableId, ...data }: { tableId: string; name?: string; capacity?: number; isActive?: boolean }) =>
+    mutationFn: ({ tableId, ...data }: {
+      tableId: string;
+      name?: string;
+      capacity?: number;
+      isOwnerTable?: boolean;
+      isActive?: boolean;
+    }) =>
       patch<Table>(rPath(restaurantId, `/tables/${tableId}`), data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['tables', restaurantId] });

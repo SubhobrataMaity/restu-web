@@ -13,11 +13,20 @@ export const tablesService = {
 
   async create(restaurantId: string, data: CreateTableInput) {
     try {
-      return await prisma.table.create({
-        data: {
-          restaurantId,
-          ...data,
-        },
+      return await prisma.$transaction(async (tx) => {
+        if (data.isOwnerTable) {
+          await tx.table.updateMany({
+            where: { restaurantId, isOwnerTable: true },
+            data: { isOwnerTable: false },
+          });
+        }
+
+        return tx.table.create({
+          data: {
+            restaurantId,
+            ...data,
+          },
+        });
       });
     } catch (err: unknown) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -29,9 +38,18 @@ export const tablesService = {
 
   async update(restaurantId: string, tableId: string, data: UpdateTableInput) {
     try {
-      return await prisma.table.update({
-        where: { id: tableId, restaurantId },
-        data,
+      return await prisma.$transaction(async (tx) => {
+        if (data.isOwnerTable) {
+          await tx.table.updateMany({
+            where: { restaurantId, isOwnerTable: true, id: { not: tableId } },
+            data: { isOwnerTable: false },
+          });
+        }
+
+        return tx.table.update({
+          where: { id: tableId, restaurantId },
+          data,
+        });
       });
     } catch (err: unknown) {
       if (err instanceof Prisma.PrismaClientKnownRequestError) {

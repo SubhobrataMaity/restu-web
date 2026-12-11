@@ -7,6 +7,7 @@ import { Errors } from '../common/errors/AppError.js';
 import {
   addOrderItemsSchema,
   createOrderSchema,
+  generateBillSchema,
   updateBatchStatusSchema,
   updateOrderItemSchema,
   updateOrderStatusSchema,
@@ -112,6 +113,20 @@ export const ordersController = {
     const { restaurantId, orderId } = req.params as { restaurantId: string; orderId: string };
     const { paymentStatus } = updatePaymentStatusSchema.parse(req.body);
     const order = await ordersService.updatePaymentStatus(restaurantId, orderId, paymentStatus, req.user.sub);
+    emitToRestaurant(restaurantId, 'orders-updated');
+    reportCache.invalidate(restaurantId);
+    reply.send({ data: order });
+  },
+
+  async generateBill(req: FastifyRequest, reply: FastifyReply) {
+    const { restaurantId, orderId } = req.params as { restaurantId: string; orderId: string };
+    const { discountPercent } = generateBillSchema.parse(req.body ?? {});
+    const order = await ordersService.generateBill(
+      restaurantId,
+      orderId,
+      discountPercent,
+      req.user.sub,
+    );
     emitToRestaurant(restaurantId, 'orders-updated');
     reportCache.invalidate(restaurantId);
     reply.send({ data: order });

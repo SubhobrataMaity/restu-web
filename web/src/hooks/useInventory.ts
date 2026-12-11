@@ -76,7 +76,7 @@ export function useWastageAnalytics(
 export function useCreateInventoryItem(restaurantId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { name: string; unit: InventoryUnit }) =>
+    mutationFn: (payload: { name: string; unit: InventoryUnit; requiresProcessing: boolean }) =>
       post<InventoryItem>(rPath(restaurantId, '/inventory/items'), payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['inventory-items', restaurantId] });
@@ -92,6 +92,7 @@ export function useUpdateInventoryItem(restaurantId: string) {
       itemId: string;
       name?: string;
       unit?: InventoryUnit;
+      requiresProcessing?: boolean;
     }) => patch<InventoryItem>(rPath(restaurantId, `/inventory/items/${itemId}`), payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['inventory-items', restaurantId] });

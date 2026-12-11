@@ -37,12 +37,14 @@ export default function TablesPage() {
   // Form state
   const [name, setName] = useState('');
   const [capacity, setCapacity] = useState('2');
+  const [isOwnerTable, setIsOwnerTable] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   const openCreateModal = () => {
     setEditingTable(null);
     setName('');
     setCapacity('2');
+    setIsOwnerTable(false);
     setIsModalOpen(true);
   };
 
@@ -50,6 +52,7 @@ export default function TablesPage() {
     setEditingTable(t);
     setName(t.name);
     setCapacity(t.capacity.toString());
+    setIsOwnerTable(t.isOwnerTable);
     setIsModalOpen(true);
   };
 
@@ -61,10 +64,15 @@ export default function TablesPage() {
     try {
       const capInt = parseInt(capacity, 10) || 2;
       if (editingTable) {
-        await updateTable.mutateAsync({ tableId: editingTable.id, name: name.trim(), capacity: capInt });
+        await updateTable.mutateAsync({
+          tableId: editingTable.id,
+          name: name.trim(),
+          capacity: capInt,
+          isOwnerTable,
+        });
         toast.success('Table updated');
       } else {
-        await createTable.mutateAsync({ name: name.trim(), capacity: capInt });
+        await createTable.mutateAsync({ name: name.trim(), capacity: capInt, isOwnerTable });
         toast.success('Table created');
       }
       setIsModalOpen(false);
@@ -129,6 +137,9 @@ export default function TablesPage() {
                   <div>
                     <h3 className="font-bold text-lg text-gray-900">Table {m.name}</h3>
                     <p className="text-xs text-gray-500">{m.capacity} people</p>
+                    {m.isOwnerTable && (
+                      <p className="mt-1 text-[10px] font-semibold uppercase tracking-wide text-purple-700">Owner table · 100% bill discount</p>
+                    )}
                   </div>
                   <div className="flex flex-col items-end">
                     <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${isOccupied ? 'bg-amber-200 text-amber-800' : m.isActive ? 'bg-emerald-200 text-emerald-800' : 'bg-gray-200 text-gray-600'}`}>
@@ -182,6 +193,20 @@ export default function TablesPage() {
             onChange={(e) => setCapacity(e.target.value)}
             required
           />
+          <label className="flex items-start gap-2 rounded-lg border border-purple-100 bg-purple-50 p-3 text-sm text-purple-900">
+            <input
+              type="checkbox"
+              checked={isOwnerTable}
+              onChange={(e) => setIsOwnerTable(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="block font-medium">Owner table</span>
+              <span className="block text-xs text-purple-700">
+                Bills for this table are fully discounted and settled at ₹0. Inventory is still deducted as usual.
+              </span>
+            </span>
+          </label>
           <div className="pt-2 flex justify-end gap-3">
             <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)} disabled={isSaving}>
               Cancel

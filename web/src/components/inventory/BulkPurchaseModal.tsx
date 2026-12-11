@@ -111,7 +111,7 @@ export function BulkPurchaseModal({ restaurantId, items, open, onClose }: Props)
   };
 
   return (
-    <Modal open={open} onClose={handleClose} title="Add Raw Inventory" size="xl">
+    <Modal open={open} onClose={handleClose} title="Purchase Inventory" size="xl">
       <form onSubmit={handleSubmit} className="space-y-3">
         {rows.map((row, idx) => {
           const selectedItem = items.find((i) => i.id === row.itemId);
@@ -144,7 +144,9 @@ export function BulkPurchaseModal({ restaurantId, items, open, onClose }: Props)
               >
                 <option value="">Select item…</option>
                 {items.map((i) => (
-                  <option key={i.id} value={i.id}>{i.name} ({i.unit})</option>
+                  <option key={i.id} value={i.id}>
+                    {i.name} ({i.unit}) · {i.requiresProcessing ? 'Needs processing' : 'Directly usable'}
+                  </option>
                 ))}
               </Select>
 

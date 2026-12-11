@@ -95,21 +95,46 @@ export default function POSScreen() {
     return map;
   }, [activeOrder, cart]);
 
+  const stagedQtyMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of cart) map.set(item.menuItemId, item.quantity);
+    return map;
+  }, [cart]);
+
   const cartCount = cart.reduce((s, c) => s + c.quantity, 0);
 
   // ── Cart operations ───────────────────────────────────────────────────────────
   const addToCart = useCallback((item: MenuItem) => {
     if (!item.isAvailable || !confirmedTable) return;
+    const currentQuantity = cart.find((cartItem) => cartItem.menuItemId === item.id)?.quantity ?? 0;
+    if (item.availableServings != null && currentQuantity >= item.availableServings) {
+      Alert.alert(
+        'Insufficient stock',
+        item.availableServings === 0
+          ? `${item.name} is out of stock.`
+          : `Only ${item.availableServings} serving${item.availableServings === 1 ? '' : 's'} available.`,
+      );
+      return;
+    }
     setCart((prev) => {
       const hit = prev.find((c) => c.menuItemId === item.id);
       if (hit) return prev.map((c) => c.menuItemId === item.id ? { ...c, quantity: c.quantity + 1 } : c);
       return [...prev, { menuItemId: item.id, name: item.name, price: item.price, tag: item.tag, quantity: 1 }];
     });
-  }, [confirmedTable]);
+  }, [cart, confirmedTable]);
 
   const updateQty = useCallback((menuItemId: string, delta: number) => {
+    const item = menuItems.find((menuItem) => menuItem.id === menuItemId);
+    const currentQuantity = cart.find((cartItem) => cartItem.menuItemId === menuItemId)?.quantity ?? 0;
+    if (delta > 0 && item?.availableServings != null && currentQuantity + delta > item.availableServings) {
+      Alert.alert(
+        'Insufficient stock',
+        `Only ${item.availableServings} serving${item.availableServings === 1 ? '' : 's'} of ${item.name} available.`,
+      );
+      return;
+    }
     setCart((prev) => prev.map((c) => c.menuItemId === menuItemId ? { ...c, quantity: c.quantity + delta } : c).filter((c) => c.quantity > 0));
-  }, []);
+  }, [cart, menuItems]);
 
   const removeFromCart = useCallback((menuItemId: string) => {
     setCart((prev) => prev.filter((c) => c.menuItemId !== menuItemId));
@@ -229,6 +254,7 @@ export default function POSScreen() {
       <MenuGrid
         items={filteredItems}
         cartQtyMap={cartQtyMap}
+        stagedQtyMap={stagedQtyMap}
         onAdd={addToCart}
       />
 

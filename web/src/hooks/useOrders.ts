@@ -115,6 +115,18 @@ export function useUpdatePaymentStatus(restaurantId: string) {
   });
 }
 
+export function useGenerateBill(restaurantId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ orderId, discountPercent }: { orderId: string; discountPercent: number }) =>
+      post<Order>(rPath(restaurantId, `/orders/${orderId}/bill`), { discountPercent }),
+    onSuccess: (order) => {
+      qc.invalidateQueries({ queryKey: ['orders', restaurantId] });
+      qc.invalidateQueries({ queryKey: ['order', restaurantId, order.id] });
+    },
+  });
+}
+
 export interface AddOrderItemsPayload {
   items: { menuItemId: string; quantity: number; notes?: string }[];
   allowMissingRecipes?: boolean;

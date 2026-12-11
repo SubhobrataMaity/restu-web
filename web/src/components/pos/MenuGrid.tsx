@@ -5,10 +5,11 @@ import { MenuItemCard } from './MenuItemCard';
 interface Props {
   items: MenuItem[];
   cartQtyMap: Map<string, number>;
+  stagedQtyMap: Map<string, number>;
   onAdd: (item: MenuItem) => void;
 }
 
-export function MenuGrid({ items, cartQtyMap, onAdd }: Props) {
+export function MenuGrid({ items, cartQtyMap, stagedQtyMap, onAdd }: Props) {
   if (items.length === 0) {
     return (
       <div className="flex h-48 items-center justify-center text-gray-400 text-sm">
@@ -24,6 +25,7 @@ export function MenuGrid({ items, cartQtyMap, onAdd }: Props) {
           key={item.id}
           item={item}
           qtyInCart={cartQtyMap.get(item.id) ?? 0}
+          qtyStaged={stagedQtyMap.get(item.id) ?? 0}
           onAdd={onAdd}
         />
       ))}

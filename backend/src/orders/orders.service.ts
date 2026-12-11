@@ -10,6 +10,22 @@ import { AddOrderItemsInput, CreateOrderInput, ListOrdersQuery, UpdateOrderItemI
 
 const DEFAULT_GST_RATE = new Decimal('0.05');
 
+function calculateDiscountedTotals(
+  subtotal: Decimal,
+  discountPercent: number,
+  taxRate: Decimal,
+  taxInclusive: boolean,
+) {
+  const discountAmount = subtotal.mul(discountPercent).div(100).toDecimalPlaces(2);
+  const discountedSubtotal = subtotal.minus(discountAmount);
+  const tax = taxInclusive
+    ? discountedSubtotal.minus(discountedSubtotal.div(taxRate.add(1))).toDecimalPlaces(2)
+    : discountedSubtotal.mul(taxRate).toDecimalPlaces(2);
+  const total = taxInclusive ? discountedSubtotal : discountedSubtotal.add(tax);
+
+  return { discountAmount, tax, total };
+}
+
 // Valid forward transitions for the order state machine.
 const VALID_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   pending:   ['preparing', 'cancelled'],
@@ -91,6 +107,13 @@ export const ordersService = {
             }
 
             // ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ 2. Validate menu items ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬
+            const selectedTable = input.tableNumber
+              ? await tx.table.findFirst({
+                  where: { restaurantId, name: input.tableNumber, isActive: true },
+                  select: { isOwnerTable: true },
+                })
+              : null;
+
             const menuItems = await tx.menuItem.findMany({
               where: {
                 id: { in: input.items.map((i) => i.menuItemId) },
@@ -206,6 +229,7 @@ export const ordersService = {
                 restaurantId,
                 createdBy,
                 tableNumber: input.tableNumber,
+                isOwnerTable: selectedTable?.isOwnerTable ?? false,
                 notes: input.notes,
                 subtotal,
                 tax,
@@ -722,7 +746,10 @@ export const ordersService = {
 
           const updated = await tx.order.update({
             where: { id: orderId },
-            data: { status: newStatus },
+            data: {
+              status: newStatus,
+              ...(newStatus === 'cancelled' ? { billGeneratedAt: null } : {}),
+            },
           });
 
           await tx.auditLog.create({
@@ -849,6 +876,9 @@ export const ordersService = {
           }
 
           if (paymentStatus === 'paid') {
+            if (order.isOwnerTable && !order.billGeneratedAt) {
+              throw Errors.badRequest('Generate the owner table bill before settling the order');
+            }
             const batches = await tx.orderBatch.findMany({
               where: { orderId },
               include: { items: { select: { id: true } } },
@@ -945,6 +975,132 @@ export const ordersService = {
   //
   // Inventory deduction, OrderInventoryUsage, and audit follow the same
   // pattern as the initial create.
+
+  async generateBill(
+    restaurantId: string,
+    orderId: string,
+    requestedDiscountPercent: number,
+    performedBy: string,
+  ) {
+    const operationId = crypto.randomUUID();
+
+    return withSerializableRetry(() =>
+      prisma.$transaction(
+        async (tx) => {
+          await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId}`;
+          const order = await tx.order.findFirst({
+            where: { id: orderId, restaurantId },
+            include: { items: { select: { id: true } } },
+          });
+          if (!order) throw Errors.notFound('Order not found');
+          if (order.status === 'cancelled') throw Errors.badRequest('Cannot generate a bill for a cancelled order');
+          if (order.paymentStatus !== 'unpaid') throw Errors.badRequest('Cannot generate a bill for a settled order');
+
+          const restaurant = await tx.restaurant.findUnique({
+            where: { id: restaurantId },
+            select: { taxRate: true, taxInclusive: true },
+          });
+          const taxRate = restaurant?.taxRate ?? DEFAULT_GST_RATE;
+          const taxInclusive = restaurant?.taxInclusive ?? false;
+          const discountPercent = order.isOwnerTable ? 100 : requestedDiscountPercent;
+          const totals = calculateDiscountedTotals(
+            order.subtotal,
+            discountPercent,
+            taxRate,
+            taxInclusive,
+          );
+          const now = new Date();
+
+          if (order.isOwnerTable) {
+            const batches = await tx.orderBatch.findMany({
+              where: { orderId },
+              include: { items: { select: { id: true } } },
+            });
+            const batchedItemIds = new Set(batches.flatMap((batch) => batch.items.map((item) => item.id)));
+            const hasUnbatchedItems = order.items.some((item) => !batchedItemIds.has(item.id));
+            const allBatchesReady = batches.length > 0
+              && !hasUnbatchedItems
+              && batches.every((batch) => ['ready', 'delivered', 'cancelled'].includes(batch.status))
+              && batches.some((batch) => ['ready', 'delivered'].includes(batch.status));
+            const legacyOrderReady = order.status === 'delivered'
+              || (batches.length === 0 && order.status === 'ready');
+            if (!allBatchesReady && !legacyOrderReady) {
+              throw Errors.badRequest('Kitchen batches must be ready before the owner bill can be generated');
+            }
+          }
+
+          const updated = await tx.order.update({
+            where: { id: orderId },
+            data: {
+              discountPercent,
+              discountAmount: totals.discountAmount,
+              tax: totals.tax,
+              total: totals.total,
+              billGeneratedAt: now,
+              ...(order.isOwnerTable ? { paymentStatus: 'paid', paidAt: now } : {}),
+            },
+            include: { items: true },
+          });
+
+          await tx.auditLog.create({
+            data: {
+              restaurantId,
+              actionType: 'ORDER_UPDATED',
+              entityType: 'order',
+              entityId: orderId,
+              performedBy,
+              operationId,
+              metadata: {
+                tableNumber: order.tableNumber ?? null,
+                isOwnerTable: order.isOwnerTable,
+                discountPercent,
+                discountAmount: totals.discountAmount.toNumber(),
+                subtotal: order.subtotal.toNumber(),
+                tax: totals.tax.toNumber(),
+                total: totals.total.toNumber(),
+                paymentStatus: order.isOwnerTable ? 'paid' : 'unpaid',
+              },
+            },
+          });
+
+          if (order.isOwnerTable) {
+            await tx.auditLog.create({
+              data: {
+                restaurantId,
+                actionType: 'PAYMENT_STATUS_CHANGED',
+                entityType: 'order',
+                entityId: orderId,
+                performedBy,
+                operationId,
+                metadata: {
+                  tableNumber: order.tableNumber ?? null,
+                  from: order.paymentStatus,
+                  to: 'paid',
+                  subtotal: order.subtotal.toNumber(),
+                  tax: totals.tax.toNumber(),
+                  total: totals.total.toNumber(),
+                },
+              },
+            });
+            await writeLedger(tx, {
+              restaurantId,
+              type: 'ORDER_REVENUE',
+              direction: 'IN',
+              amount: totals.total,
+              description: `Owner table bill - table ${order.tableNumber ?? 'N/A'}`,
+              referenceId: orderId,
+              referenceType: 'order',
+              performedBy,
+              metadata: { isOwnerTable: true, discountPercent: 100 },
+            });
+          }
+
+          return updated;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      ),
+    );
+  },
 
   async addItems(
     restaurantId: string,
@@ -1098,7 +1254,14 @@ export const ordersService = {
 
           const updatedOrder = await tx.order.update({
             where: { id: orderId },
-            data: { subtotal: newSubtotal, tax: newTax, total: newTotal },
+            data: {
+              subtotal: newSubtotal,
+              tax: newTax,
+              total: newTotal,
+              discountPercent: 0,
+              discountAmount: 0,
+              billGeneratedAt: null,
+            },
             include: {
               items: true,
               batches: { include: { items: true }, orderBy: { sequence: 'asc' } },
@@ -1342,7 +1505,14 @@ export const ordersService = {
 
           return tx.order.update({
             where: { id: orderId },
-            data: { subtotal: newSubtotal, tax: newTax, total: newTotal },
+            data: {
+              subtotal: newSubtotal,
+              tax: newTax,
+              total: newTotal,
+              discountPercent: 0,
+              discountAmount: 0,
+              billGeneratedAt: null,
+            },
             include: { items: true },
           });
         },
@@ -1535,7 +1705,14 @@ export const ordersService = {
 
           return tx.order.update({
             where: { id: orderId },
-            data: { subtotal: newSubtotal, tax: newTax, total: newTotal },
+            data: {
+              subtotal: newSubtotal,
+              tax: newTax,
+              total: newTotal,
+              discountPercent: 0,
+              discountAmount: 0,
+              billGeneratedAt: null,
+            },
             include: { items: true },
           });
         },

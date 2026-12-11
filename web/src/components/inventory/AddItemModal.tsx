@@ -7,7 +7,7 @@ import { Input, Select } from '@/components/ui/Input';
 import { useCreateInventoryItem, useUpdateInventoryItem } from '@/hooks/useInventory';
 import type { InventoryItem, InventoryUnit } from '@/lib/types';
 
-const UNITS: InventoryUnit[] = ['kg', 'gm', 'litre', 'ml', 'pcs'];
+const UNITS: InventoryUnit[] = ['kg', 'gm', 'litre', 'ml', 'pcs', 'can', 'pkt'];
 
 interface Props {
   restaurantId: string;
@@ -19,6 +19,7 @@ interface Props {
 export function AddItemModal({ restaurantId, open, onClose, item = null }: Props) {
   const [name, setName] = useState(item?.name ?? '');
   const [unit, setUnit] = useState<InventoryUnit>(item?.unit ?? 'kg');
+  const [requiresProcessing, setRequiresProcessing] = useState(item?.requiresProcessing ?? true);
   const create = useCreateInventoryItem(restaurantId);
   const update = useUpdateInventoryItem(restaurantId);
 
@@ -27,10 +28,10 @@ export function AddItemModal({ restaurantId, open, onClose, item = null }: Props
     if (!name.trim()) { toast.error('Item name required'); return; }
     try {
       if (item) {
-        await update.mutateAsync({ itemId: item.id, name: name.trim(), unit });
+        await update.mutateAsync({ itemId: item.id, name: name.trim(), unit, requiresProcessing });
         toast.success(`${name.trim()} updated`);
       } else {
-        await create.mutateAsync({ name: name.trim(), unit });
+        await create.mutateAsync({ name: name.trim(), unit, requiresProcessing });
         toast.success(`${name.trim()} added`);
       }
       setName('');
@@ -55,6 +56,17 @@ export function AddItemModal({ restaurantId, open, onClose, item = null }: Props
         <Select label="Unit" value={unit} onChange={(e) => setUnit(e.target.value as InventoryUnit)}>
           {UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
         </Select>
+        <Select
+          label="Stock handling"
+          value={requiresProcessing ? 'processing' : 'direct'}
+          onChange={(e) => setRequiresProcessing(e.target.value === 'processing')}
+        >
+          <option value="processing">Needs processing (raw inventory)</option>
+          <option value="direct">Directly usable (usable stock)</option>
+        </Select>
+        <p className="text-xs text-gray-500">
+          New purchases follow this setting. Existing stock is not moved when you change it.
+        </p>
         {item && (
           <p className="text-xs text-gray-500">
             A unit can only be changed before the item is used in stock, recipes, or records.
